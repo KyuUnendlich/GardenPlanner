@@ -14,3 +14,7 @@
 
 5. 3D / visual preview
 - Milestone: Turn the 2D plan into a tilted or 3D view using simple models or image cutouts, with optional model search and a screenshot/export option.
+
+
+Notes: ignore
+delete key should delete the selected plant / area

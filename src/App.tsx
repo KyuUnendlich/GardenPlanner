@@ -6,7 +6,9 @@ import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
 import { deletePlan, listPlans, loadPlan, savePlan } from './lib/planRepository';
 import type { PlanSummary } from './lib/planRepository';
+import { useEditorStore } from './store/useEditorStore';
 import { useGardenStore } from './store/useGardenStore';
+import { usePlantStore } from './store/usePlantStore';
 import type { GardenPlan, Point } from './types/garden';
 
 function describeError(error: unknown): string {
@@ -16,6 +18,13 @@ function describeError(error: unknown): string {
 export default function App() {
   const plan = useGardenStore((state) => state.plan);
   const setPlan = useGardenStore((state) => state.setPlan);
+
+  const species = usePlantStore((state) => state.species);
+  const loadSpecies = usePlantStore((state) => state.loadSpecies);
+  const setTool = useEditorStore((state) => state.setTool);
+  const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
+  const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
+  const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
 
   const [zoom, setZoom] = useState(1);
   const [cursorPoint, setCursorPoint] = useState<Point | null>(null);
@@ -33,7 +42,8 @@ export default function App() {
 
   useEffect(() => {
     void refreshPlans();
-  }, []);
+    void loadSpecies();
+  }, [loadSpecies]);
 
   async function handleSave() {
     setBusy(true);
@@ -70,6 +80,9 @@ export default function App() {
       }
 
       setPlan(loaded);
+      setTool('select');
+      setSelectedZoneId(null);
+      setSelectedPlantId(null);
       setStatus(`Loaded “${loaded.name}”`);
     } catch (error) {
       setStatus(`Load failed: ${describeError(error)}`);
@@ -116,8 +129,19 @@ export default function App() {
     };
 
     setPlan(nextPlan);
+    setTool('select');
+    setSelectedZoneId(null);
+    setSelectedPlantId(null);
     setSelectedPlanId('');
     setStatus('New plan created');
+  }
+
+  function handlePlaceSpecies(speciesId: string) {
+    const plant = species.find((record) => record.id === speciesId);
+    setSelectedSpeciesId(speciesId);
+    setTool('plant');
+    setShowPlantDatabase(false);
+    setStatus(plant ? `Click the plan to place ${plant.name}` : 'Click the plan to place the plant');
   }
 
   return (
@@ -133,6 +157,7 @@ export default function App() {
         <div className="titlebar-meta">
           <span>{plan.widthCm} × {plan.heightCm} cm</span>
           <span>{plan.zones.length} zones</span>
+          <span>{plan.plants.length} plants</span>
         </div>
       </header>
 
@@ -165,7 +190,14 @@ export default function App() {
         <PlanSidebar zoom={zoom} onZoomChange={setZoom} />
       </section>
 
-      {showPlantDatabase ? <PlantDatabase onClose={() => setShowPlantDatabase(false)} /> : null}
+      {showPlantDatabase
+        ? (
+            <PlantDatabase
+              onClose={() => setShowPlantDatabase(false)}
+              onPlace={handlePlaceSpecies}
+            />
+          )
+        : null}
     </main>
   );
 }

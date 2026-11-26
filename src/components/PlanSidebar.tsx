@@ -1,5 +1,6 @@
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
+import { usePlantStore } from '../store/usePlantStore';
 import type { ZoneKind } from '../types/garden';
 
 const zoneKinds: ZoneKind[] = ['grass', 'flowerbed', 'path', 'soil', 'water', 'paved', 'inaccessible'];
@@ -33,19 +34,28 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const setGardenSize = useGardenStore((state) => state.setGardenSize);
   const updateZone = useGardenStore((state) => state.updateZone);
   const deleteZone = useGardenStore((state) => state.deleteZone);
+  const updatePlant = useGardenStore((state) => state.updatePlant);
+  const deletePlant = useGardenStore((state) => state.deletePlant);
+  const species = usePlantStore((state) => state.species);
 
   const zoneKind = useEditorStore((state) => state.zoneKind);
   const gridSizeCm = useEditorStore((state) => state.gridSizeCm);
   const showGrid = useEditorStore((state) => state.showGrid);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
+  const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const setZoneKind = useEditorStore((state) => state.setZoneKind);
   const setGridSizeCm = useEditorStore((state) => state.setGridSizeCm);
   const setShowGrid = useEditorStore((state) => state.setShowGrid);
   const setSnapToGrid = useEditorStore((state) => state.setSnapToGrid);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
+  const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
 
   const selectedZone = plan.zones.find((zone) => zone.id === selectedZoneId) ?? null;
+  const selectedPlant = plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
+  const selectedSpecies = selectedPlant
+    ? species.find((record) => record.id === selectedPlant.speciesId) ?? null
+    : null;
 
   function handleDeleteZone() {
     if (!selectedZone) {
@@ -54,6 +64,15 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
 
     deleteZone(selectedZone.id);
     setSelectedZoneId(null);
+  }
+
+  function handleDeletePlant() {
+    if (!selectedPlant) {
+      return;
+    }
+
+    deletePlant(selectedPlant.id);
+    setSelectedPlantId(null);
   }
 
   return (
@@ -172,6 +191,36 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
               </>
             )
           : <p className="hint">Click a zone on the canvas to edit it.</p>}
+      </section>
+
+      <section className="inspector-section">
+        <h2>Selected plant</h2>
+        {selectedPlant
+          ? (
+              <>
+                <p className="hint">
+                  {selectedSpecies?.name ?? 'Unknown plant'} · X {Math.round(selectedPlant.xCm)} cm · Y {Math.round(selectedPlant.yCm)} cm
+                </p>
+                <label className="field">
+                  <span>Radius (cm)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    value={selectedPlant.radiusCm}
+                    onChange={(event) =>
+                      updatePlant(selectedPlant.id, {
+                        radiusCm: Math.max(5, Number(event.target.value) || 5),
+                      })
+                    }
+                  />
+                </label>
+                <p className="hint">Height {selectedPlant.heightCm} cm · drag the side handle to resize.</p>
+                <button type="button" className="text-danger" onClick={handleDeletePlant}>
+                  Delete plant
+                </button>
+              </>
+            )
+          : <p className="hint">Click a plant on the canvas to edit it.</p>}
       </section>
     </aside>
   );

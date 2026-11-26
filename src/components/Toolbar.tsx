@@ -12,6 +12,7 @@ import {
   MousePointer2,
   PenTool,
   Save,
+  Sprout,
   Square,
   Trash,
   X,
@@ -21,6 +22,7 @@ import {
 import type { PlanSummary } from '../lib/planRepository';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
+import { usePlantStore } from '../store/usePlantStore';
 import type { DrawingTool } from '../types/garden';
 
 type IconButtonProps = {
@@ -72,6 +74,7 @@ type ToolbarProps = {
 
 const tools: Array<{ id: DrawingTool; label: string; icon: ReactNode }> = [
   { id: 'select', label: 'Select / move', icon: <MousePointer2 size={18} /> },
+  { id: 'plant', label: 'Place plant', icon: <Sprout size={18} /> },
   { id: 'rectangle', label: 'Rectangle zone', icon: <Square size={18} /> },
   { id: 'polygon', label: 'Polygon zone', icon: <Hexagon size={18} /> },
   { id: 'spline', label: 'Spline zone', icon: <PenTool size={18} /> },
@@ -95,6 +98,8 @@ export default function Toolbar({
 }: ToolbarProps) {
   const plan = useGardenStore((state) => state.plan);
   const deleteZone = useGardenStore((state) => state.deleteZone);
+  const deletePlant = useGardenStore((state) => state.deletePlant);
+  const species = usePlantStore((state) => state.species);
 
   const tool = useEditorStore((state) => state.tool);
   const setTool = useEditorStore((state) => state.setTool);
@@ -104,16 +109,27 @@ export default function Toolbar({
   const setShowGrid = useEditorStore((state) => state.setShowGrid);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
+  const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
+  const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
+  const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
   const draftPoints = useEditorStore((state) => state.draftPoints);
   const finishDraft = useEditorStore((state) => state.finishDraft);
   const cancelDraft = useEditorStore((state) => state.cancelDraft);
 
   const hasSelectedZone = plan.zones.some((zone) => zone.id === selectedZoneId);
+  const hasSelectedPlant = plan.plants.some((plant) => plant.id === selectedPlantId);
   const hasDraft = draftPoints.length > 0;
   const selectedPlanName = savedPlans.find((entry) => entry.id === selectedPlanId)?.name ?? '';
   const canFinishDraft = draftPoints.length >= 3;
+  const selectedSpeciesName = species.find((record) => record.id === selectedSpeciesId)?.name ?? '';
 
-  function handleDeleteZone() {
+  function handleDeleteSelected() {
+    if (selectedPlantId && hasSelectedPlant) {
+      deletePlant(selectedPlantId);
+      setSelectedPlantId(null);
+      return;
+    }
+
     if (!selectedZoneId) {
       return;
     }
@@ -168,7 +184,13 @@ export default function Toolbar({
 
       <div className="toolbar-group">
         {tools.map((item) => (
-          <IconButton key={item.id} label={item.label} active={tool === item.id} onClick={() => setTool(item.id)}>
+          <IconButton
+            key={item.id}
+            label={item.id === 'plant' && selectedSpeciesName ? `Place ${selectedSpeciesName}` : item.label}
+            active={tool === item.id}
+            disabled={item.id === 'plant' && !selectedSpeciesId}
+            onClick={() => setTool(item.id)}
+          >
             {item.icon}
           </IconButton>
         ))}
@@ -183,7 +205,12 @@ export default function Toolbar({
         <IconButton label="Cancel shape" disabled={!hasDraft} onClick={cancelDraft}>
           <X size={18} />
         </IconButton>
-        <IconButton label="Delete selected zone" tone="danger" disabled={!hasSelectedZone} onClick={handleDeleteZone}>
+        <IconButton
+          label="Delete selected"
+          tone="danger"
+          disabled={!hasSelectedZone && !hasSelectedPlant}
+          onClick={handleDeleteSelected}
+        >
           <Trash size={18} />
         </IconButton>
       </div>

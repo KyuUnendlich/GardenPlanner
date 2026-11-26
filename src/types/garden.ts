@@ -5,7 +5,7 @@ export type Point = {
 
 export type ZoneKind = 'grass' | 'flowerbed' | 'path' | 'soil' | 'water' | 'paved' | 'inaccessible';
 
-export type DrawingTool = 'select' | 'rectangle' | 'polygon' | 'spline';
+export type DrawingTool = 'select' | 'plant' | 'rectangle' | 'polygon' | 'spline';
 
 export type Zone = {
   id: string;

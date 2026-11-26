@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Leaf, Trash, X } from 'lucide-react';
 import { createId } from '../lib/id';
-import { deleteSpecies, listSpecies, saveSpecies } from '../lib/plantRepository';
+import { deleteSpecies, saveSpecies } from '../lib/plantRepository';
+import { usePlantStore } from '../store/usePlantStore';
 import type { PlantSpecies } from '../types/garden';
 
 const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -34,10 +35,12 @@ function formatBlooms(values: number[]): string {
 
 type PlantDatabaseProps = {
   onClose: () => void;
+  onPlace: (speciesId: string) => void;
 };
 
-export default function PlantDatabase({ onClose }: PlantDatabaseProps) {
-  const [species, setSpecies] = useState<PlantSpecies[]>([]);
+export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) {
+  const species = usePlantStore((state) => state.species);
+  const loadSpecies = usePlantStore((state) => state.loadSpecies);
   const [draft, setDraft] = useState<PlantSpecies>(emptyDraft);
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
@@ -58,8 +61,7 @@ export default function PlantDatabase({ onClose }: PlantDatabaseProps) {
   }, [onClose]);
 
   async function refreshSpecies() {
-    const records = await listSpecies();
-    setSpecies(records);
+    await loadSpecies();
   }
 
   function toggleHalfMonth(index: number) {
@@ -249,6 +251,15 @@ export default function PlantDatabase({ onClose }: PlantDatabaseProps) {
                             <td>{record.radiusCm} cm</td>
                             <td>{record.heightCm} cm</td>
                             <td className="plant-row-actions">
+                              <button
+                                type="button"
+                                className="place-button"
+                                title={`Place ${record.name} on the plan`}
+                                disabled={busy}
+                                onClick={() => onPlace(record.id)}
+                              >
+                                Place
+                              </button>
                               <button type="button" onClick={() => setDraft({ ...record })} disabled={busy}>
                                 Edit
                               </button>

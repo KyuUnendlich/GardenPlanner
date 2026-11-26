@@ -10,6 +10,8 @@ type EditorState = {
   showGrid: boolean;
   snapToGrid: boolean;
   selectedZoneId: string | null;
+  selectedPlantId: string | null;
+  selectedSpeciesId: string | null;
   draftPoints: Point[];
   setTool: (tool: DrawingTool) => void;
   setZoneKind: (zoneKind: ZoneKind) => void;
@@ -17,6 +19,8 @@ type EditorState = {
   setShowGrid: (showGrid: boolean) => void;
   setSnapToGrid: (snapToGrid: boolean) => void;
   setSelectedZoneId: (zoneId: string | null) => void;
+  setSelectedPlantId: (plantId: string | null) => void;
+  setSelectedSpeciesId: (speciesId: string | null) => void;
   addDraftPoint: (point: Point) => void;
   finishDraft: () => void;
   cancelDraft: () => void;
@@ -29,13 +33,31 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   showGrid: true,
   snapToGrid: true,
   selectedZoneId: null,
+  selectedPlantId: null,
+  selectedSpeciesId: null,
   draftPoints: [],
-  setTool: (tool) => set({ tool, draftPoints: [] }),
+  setTool: (tool) =>
+    set((state) => ({
+      tool,
+      draftPoints: [],
+      selectedZoneId: tool === 'select' ? state.selectedZoneId : null,
+      selectedPlantId: tool === 'select' ? state.selectedPlantId : null,
+    })),
   setZoneKind: (zoneKind) => set({ zoneKind }),
   setGridSizeCm: (gridSizeCm) => set({ gridSizeCm }),
   setShowGrid: (showGrid) => set({ showGrid }),
   setSnapToGrid: (snapToGrid) => set({ snapToGrid }),
-  setSelectedZoneId: (selectedZoneId) => set({ selectedZoneId }),
+  setSelectedZoneId: (selectedZoneId) =>
+    set((state) => ({
+      selectedZoneId,
+      selectedPlantId: selectedZoneId ? null : state.selectedPlantId,
+    })),
+  setSelectedPlantId: (selectedPlantId) =>
+    set((state) => ({
+      selectedPlantId,
+      selectedZoneId: selectedPlantId ? null : state.selectedZoneId,
+    })),
+  setSelectedSpeciesId: (selectedSpeciesId) => set({ selectedSpeciesId }),
   addDraftPoint: (point) =>
     set((state) => ({
       draftPoints: [...state.draftPoints, point],
@@ -59,6 +81,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       draftPoints: [],
       tool: 'select',
       selectedZoneId: zone.id,
+      selectedPlantId: null,
     });
   },
   cancelDraft: () => set({ draftPoints: [] }),
