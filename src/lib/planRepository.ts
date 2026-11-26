@@ -2,6 +2,7 @@ import { getDatabase } from './db';
 import type { GardenPlan } from '../types/garden';
 
 const storageKey = 'garden-planner.plans';
+const lastOpenedPlanKey = 'garden-planner.last-opened-plan';
 
 export type PlanSummary = {
   id: string;
@@ -160,4 +161,32 @@ export async function savePlan(plan: GardenPlan): Promise<void> {
       JSON.stringify(normalizedPlan.plants),
     ],
   );
+}
+
+export function getLastOpenedPlanId(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+
+  try {
+    return window.localStorage.getItem(lastOpenedPlanKey) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setLastOpenedPlanId(planId: string): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    if (planId) {
+      window.localStorage.setItem(lastOpenedPlanKey, planId);
+    } else {
+      window.localStorage.removeItem(lastOpenedPlanKey);
+    }
+  } catch {
+    return;
+  }
 }

@@ -4,7 +4,14 @@ import PlantDatabase from './components/PlantDatabase';
 import PlanSidebar from './components/PlanSidebar';
 import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
-import { deletePlan, listPlans, loadPlan, savePlan } from './lib/planRepository';
+import {
+  deletePlan,
+  getLastOpenedPlanId,
+  listPlans,
+  loadPlan,
+  savePlan,
+  setLastOpenedPlanId,
+} from './lib/planRepository';
 import type { PlanSummary } from './lib/planRepository';
 import { useEditorStore } from './store/useEditorStore';
 import { useGardenStore } from './store/useGardenStore';
@@ -41,8 +48,15 @@ export default function App() {
   }
 
   useEffect(() => {
-    void refreshPlans();
-    void loadSpecies();
+    void (async () => {
+      void loadSpecies();
+      const plans = await refreshPlans();
+      const lastPlanId = getLastOpenedPlanId();
+
+      if (lastPlanId && plans.some((entry) => entry.id === lastPlanId)) {
+        await handleSelectPlan(lastPlanId);
+      }
+    })();
   }, [loadSpecies]);
 
   async function handleSave() {
@@ -53,6 +67,7 @@ export default function App() {
       await savePlan(plan);
       await refreshPlans();
       setSelectedPlanId(plan.id);
+      setLastOpenedPlanId(plan.id);
       setStatus(`Saved “${plan.name}”`);
     } catch (error) {
       setStatus(`Save failed: ${describeError(error)}`);
@@ -83,6 +98,7 @@ export default function App() {
       setTool('select');
       setSelectedZoneId(null);
       setSelectedPlantId(null);
+      setLastOpenedPlanId(planId);
       setStatus(`Loaded “${loaded.name}”`);
     } catch (error) {
       setStatus(`Load failed: ${describeError(error)}`);
@@ -110,6 +126,11 @@ export default function App() {
       await deletePlan(selectedPlanId);
       await refreshPlans();
       setSelectedPlanId('');
+
+      if (getLastOpenedPlanId() === selectedPlanId) {
+        setLastOpenedPlanId('');
+      }
+
       setStatus(`Deleted “${planName}”`);
     } catch (error) {
       setStatus(`Delete failed: ${describeError(error)}`);

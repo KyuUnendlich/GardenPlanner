@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Circle, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import { createId } from '../lib/id';
@@ -16,6 +16,25 @@ const zoneColors: Record<ZoneKind, string> = {
   paved: '#b9b7af',
   inaccessible: '#8e9491',
 };
+
+function getPlantLabelColor(color: string): string {
+  const raw = color.replace('#', '');
+  const hex = raw.length === 3
+    ? raw.split('').map((character) => character + character).join('')
+    : raw;
+
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return '#172717';
+  }
+
+  const channels = [0, 2, 4].map((index) => {
+    const value = Number.parseInt(hex.slice(index, index + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+
+  return luminance < 0.35 ? '#ffffff' : '#172717';
+}
 
 type PlanCanvasProps = {
   zoom: number;
@@ -42,6 +61,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const gridSizeCm = useEditorStore((state) => state.gridSizeCm);
   const showGrid = useEditorStore((state) => state.showGrid);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
+  const showPlantNames = useEditorStore((state) => state.showPlantNames);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
@@ -525,39 +545,71 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                   ? Math.max(5, plantRadiusPreview.radiusCm)
                   : plant.radiusCm;
 
+                const centerX = plant.xCm * pxPerCm + (activeDrag?.dx ?? 0);
+                const centerY = plant.yCm * pxPerCm + (activeDrag?.dy ?? 0);
+                const radiusPx = Math.max(3, radiusCm * pxPerCm);
+                const fontSize = Math.max(8, Math.min(14, radiusPx * 0.28));
+                const labelHeight = fontSize * 1.4;
+                const labelColor = plantSpecies ? getPlantLabelColor(plantSpecies.color) : '#172717';
+                const labelShadowColor = labelColor === '#ffffff' ? 'rgba(0, 0, 0, 0.55)' : '#ffffff';
+
                 return (
-                  <Circle
-                    key={plant.id}
-                    x={plant.xCm * pxPerCm + (activeDrag?.dx ?? 0)}
-                    y={plant.yCm * pxPerCm + (activeDrag?.dy ?? 0)}
-                    radius={Math.max(3, radiusCm * pxPerCm)}
-                    fill={plantSpecies?.color ?? '#d95f55'}
-                    stroke={isSelected ? '#174c1c' : '#7a2f2a'}
-                    strokeWidth={isSelected ? 3 : 1}
-                    opacity={isSelected ? 1 : 0.9}
-                    draggable={tool === 'select'}
-                    listening={tool === 'select'}
-                    onMouseDown={(event) => {
-                      event.cancelBubble = true;
-                      setSelectedPlantId(plant.id);
-                    }}
-                    onClick={(event) => {
-                      event.cancelBubble = true;
-                      setSelectedPlantId(plant.id);
-                    }}
-                    onDragStart={(event) => {
-                      event.cancelBubble = true;
-                      setSelectedPlantId(plant.id);
-                    }}
-                    onDragMove={(event) =>
-                      setPlantDragOffset({
-                        plantId: plant.id,
-                        dx: event.target.x() - plant.xCm * pxPerCm,
-                        dy: event.target.y() - plant.yCm * pxPerCm,
-                      })
-                    }
-                    onDragEnd={(event) => handlePlantDragEnd(plant, event)}
-                  />
+                  <Fragment key={plant.id}>
+                    <Circle
+                      x={centerX}
+                      y={centerY}
+                      radius={radiusPx}
+                      fill={plantSpecies?.color ?? '#d95f55'}
+                      stroke={isSelected ? '#174c1c' : '#7a2f2a'}
+                      strokeWidth={isSelected ? 3 : 1}
+                      opacity={isSelected ? 1 : 0.9}
+                      draggable={tool === 'select'}
+                      listening={tool === 'select'}
+                      onMouseDown={(event) => {
+                        event.cancelBubble = true;
+                        setSelectedPlantId(plant.id);
+                      }}
+                      onClick={(event) => {
+                        event.cancelBubble = true;
+                        setSelectedPlantId(plant.id);
+                      }}
+                      onDragStart={(event) => {
+                        event.cancelBubble = true;
+                        setSelectedPlantId(plant.id);
+                      }}
+                      onDragMove={(event) =>
+                        setPlantDragOffset({
+                          plantId: plant.id,
+                          dx: event.target.x() - plant.xCm * pxPerCm,
+                          dy: event.target.y() - plant.yCm * pxPerCm,
+                        })
+                      }
+                      onDragEnd={(event) => handlePlantDragEnd(plant, event)}
+                    />
+                    {showPlantNames && plantSpecies
+                      ? (
+                          <Text
+                            text={plantSpecies.name}
+                            x={centerX - radiusPx}
+                            y={centerY - labelHeight / 2}
+                            width={radiusPx * 2}
+                            height={labelHeight}
+                            align="center"
+                            verticalAlign="middle"
+                            ellipsis
+                            wrap="none"
+                            fontFamily="Segoe UI, sans-serif"
+                            fontSize={fontSize}
+                            fontStyle="bold"
+                            fill={labelColor}
+                            shadowColor={labelShadowColor}
+                            shadowBlur={3}
+                            shadowOpacity={0.9}
+                            listening={false}
+                          />
+                        )
+                      : null}
+                  </Fragment>
                 );
               })}
 

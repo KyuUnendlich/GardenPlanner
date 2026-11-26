@@ -42,12 +42,14 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const gridSizeCm = useEditorStore((state) => state.gridSizeCm);
   const showGrid = useEditorStore((state) => state.showGrid);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
+  const showPlantNames = useEditorStore((state) => state.showPlantNames);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const setZoneKind = useEditorStore((state) => state.setZoneKind);
   const setGridSizeCm = useEditorStore((state) => state.setGridSizeCm);
   const setShowGrid = useEditorStore((state) => state.setShowGrid);
   const setSnapToGrid = useEditorStore((state) => state.setSnapToGrid);
+  const setShowPlantNames = useEditorStore((state) => state.setShowPlantNames);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
 
@@ -144,6 +146,14 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
             onChange={(event) => setSnapToGrid(event.target.checked)}
           />
           <span>Snap points to grid</span>
+        </label>
+        <label className="checkbox-field">
+          <input
+            type="checkbox"
+            checked={showPlantNames}
+            onChange={(event) => setShowPlantNames(event.target.checked)}
+          />
+          <span>Show plant names</span>
         </label>
       </section>
 
