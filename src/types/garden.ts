@@ -3,12 +3,15 @@ export type Point = {
   y: number;
 };
 
-export type ZoneKind = 'grass' | 'flowerbed' | 'path' | 'soil' | 'water' | 'paved';
+export type ZoneKind = 'grass' | 'flowerbed' | 'path' | 'soil' | 'water' | 'paved' | 'inaccessible';
+
+export type DrawingTool = 'select' | 'rectangle' | 'polygon' | 'spline';
 
 export type Zone = {
   id: string;
   kind: ZoneKind;
   points: Point[];
+  smooth: boolean;
 };
 
 export type PlantSpecies = {

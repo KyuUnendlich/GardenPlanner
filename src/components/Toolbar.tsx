@@ -1,0 +1,180 @@
+import type { ReactNode } from 'react';
+import {
+  Check,
+  FilePlus,
+  FolderOpen,
+  Grid3x3,
+  Hexagon,
+  Magnet,
+  Maximize2,
+  MousePointer2,
+  PenTool,
+  Save,
+  Square,
+  Trash,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { useEditorStore } from '../store/useEditorStore';
+import { useGardenStore } from '../store/useGardenStore';
+import type { DrawingTool } from '../types/garden';
+
+type IconButtonProps = {
+  label: string;
+  children: ReactNode;
+  active?: boolean;
+  disabled?: boolean;
+  tone?: 'default' | 'primary' | 'danger';
+  onClick: () => void;
+};
+
+function IconButton({ label, children, active, disabled, tone = 'default', onClick }: IconButtonProps) {
+  const className = [
+    'icon-button',
+    active ? 'active' : '',
+    tone === 'primary' ? 'primary' : '',
+    tone === 'danger' ? 'danger' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <button
+      type="button"
+      className={className}
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+type ToolbarProps = {
+  zoom: number;
+  onZoomChange: (value: number) => void;
+  busy: boolean;
+  canLoad: boolean;
+  onSave: () => void;
+  onLoad: () => void;
+  onNew: () => void;
+};
+
+const tools: Array<{ id: DrawingTool; label: string; icon: ReactNode }> = [
+  { id: 'select', label: 'Select / move', icon: <MousePointer2 size={18} /> },
+  { id: 'rectangle', label: 'Rectangle zone', icon: <Square size={18} /> },
+  { id: 'polygon', label: 'Polygon zone', icon: <Hexagon size={18} /> },
+  { id: 'spline', label: 'Spline zone', icon: <PenTool size={18} /> },
+];
+
+function clampZoom(value: number): number {
+  return Math.max(0.4, Math.min(3, Number(value.toFixed(2))));
+}
+
+export default function Toolbar({
+  zoom,
+  onZoomChange,
+  busy,
+  canLoad,
+  onSave,
+  onLoad,
+  onNew,
+}: ToolbarProps) {
+  const plan = useGardenStore((state) => state.plan);
+  const deleteZone = useGardenStore((state) => state.deleteZone);
+
+  const tool = useEditorStore((state) => state.tool);
+  const setTool = useEditorStore((state) => state.setTool);
+  const snapToGrid = useEditorStore((state) => state.snapToGrid);
+  const setSnapToGrid = useEditorStore((state) => state.setSnapToGrid);
+  const showGrid = useEditorStore((state) => state.showGrid);
+  const setShowGrid = useEditorStore((state) => state.setShowGrid);
+  const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
+  const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
+  const draftPoints = useEditorStore((state) => state.draftPoints);
+  const finishDraft = useEditorStore((state) => state.finishDraft);
+  const cancelDraft = useEditorStore((state) => state.cancelDraft);
+
+  const hasSelectedZone = plan.zones.some((zone) => zone.id === selectedZoneId);
+  const hasDraft = draftPoints.length > 0;
+  const canFinishDraft = draftPoints.length >= 3;
+
+  function handleDeleteZone() {
+    if (!selectedZoneId) {
+      return;
+    }
+
+    deleteZone(selectedZoneId);
+    setSelectedZoneId(null);
+  }
+
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Editor toolbar">
+      <div className="toolbar-group">
+        <IconButton label="New plan" disabled={busy} onClick={onNew}>
+          <FilePlus size={18} />
+        </IconButton>
+        <IconButton label="Load plan" disabled={busy || !canLoad} onClick={onLoad}>
+          <FolderOpen size={18} />
+        </IconButton>
+        <IconButton label="Save plan" tone="primary" disabled={busy} onClick={onSave}>
+          <Save size={18} />
+        </IconButton>
+      </div>
+
+      <span className="toolbar-separator" />
+
+      <div className="toolbar-group">
+        {tools.map((item) => (
+          <IconButton key={item.id} label={item.label} active={tool === item.id} onClick={() => setTool(item.id)}>
+            {item.icon}
+          </IconButton>
+        ))}
+      </div>
+
+      <span className="toolbar-separator" />
+
+      <div className="toolbar-group">
+        <IconButton label="Finish shape" tone="primary" disabled={!hasDraft || !canFinishDraft} onClick={finishDraft}>
+          <Check size={18} />
+        </IconButton>
+        <IconButton label="Cancel shape" disabled={!hasDraft} onClick={cancelDraft}>
+          <X size={18} />
+        </IconButton>
+        <IconButton label="Delete selected zone" tone="danger" disabled={!hasSelectedZone} onClick={handleDeleteZone}>
+          <Trash size={18} />
+        </IconButton>
+      </div>
+
+      <span className="toolbar-separator" />
+
+      <div className="toolbar-group">
+        <IconButton label="Snap to grid" active={snapToGrid} onClick={() => setSnapToGrid(!snapToGrid)}>
+          <Magnet size={18} />
+        </IconButton>
+        <IconButton label="Toggle grid" active={showGrid} onClick={() => setShowGrid(!showGrid)}>
+          <Grid3x3 size={18} />
+        </IconButton>
+      </div>
+
+      <div className="toolbar-spacer" />
+
+      <div className="toolbar-group">
+        <IconButton label="Zoom out" onClick={() => onZoomChange(clampZoom(zoom - 0.1))}>
+          <ZoomOut size={18} />
+        </IconButton>
+        <IconButton label="Fit to window" onClick={() => onZoomChange(1)}>
+          <Maximize2 size={18} />
+        </IconButton>
+        <IconButton label="Zoom in" onClick={() => onZoomChange(clampZoom(zoom + 0.1))}>
+          <ZoomIn size={18} />
+        </IconButton>
+        <span className="zoom-readout">{Math.round(zoom * 100)}%</span>
+      </div>
+    </div>
+  );
+}

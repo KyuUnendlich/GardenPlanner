@@ -1,81 +1,140 @@
-import { Circle, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import { useEffect, useState } from 'react';
+import PlanCanvas from './components/PlanCanvas';
+import PlanSidebar from './components/PlanSidebar';
+import Toolbar from './components/Toolbar';
+import { createId } from './lib/id';
+import { listPlans, loadPlan, savePlan } from './lib/planRepository';
+import type { PlanSummary } from './lib/planRepository';
 import { useGardenStore } from './store/useGardenStore';
-import type { ZoneKind } from './types/garden';
+import type { GardenPlan, Point } from './types/garden';
 
-const scale = 0.4;
-
-const zoneColors: Record<ZoneKind, string> = {
-  grass: '#b9d98a',
-  flowerbed: '#8b5e3c',
-  path: '#d8d2c2',
-  soil: '#74543a',
-  water: '#77b7d8',
-  paved: '#b8b5ad',
-};
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 export default function App() {
   const plan = useGardenStore((state) => state.plan);
+  const setPlan = useGardenStore((state) => state.setPlan);
+
+  const [zoom, setZoom] = useState(1);
+  const [cursorPoint, setCursorPoint] = useState<Point | null>(null);
+  const [savedPlans, setSavedPlans] = useState<PlanSummary[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [status, setStatus] = useState('Ready');
+  const [busy, setBusy] = useState(false);
+
+  async function refreshPlans() {
+    const plans = await listPlans();
+    setSavedPlans(plans);
+  }
+
+  useEffect(() => {
+    void refreshPlans();
+  }, []);
+
+  async function handleSave() {
+    setBusy(true);
+    setStatus('Saving…');
+
+    try {
+      await savePlan(plan);
+      await refreshPlans();
+      setSelectedPlanId(plan.id);
+      setStatus(`Saved “${plan.name}”`);
+    } catch (error) {
+      setStatus(`Save failed: ${describeError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLoad() {
+    if (!selectedPlanId) {
+      setStatus('No saved plan selected');
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Loading…');
+
+    try {
+      const loaded = await loadPlan(selectedPlanId);
+
+      if (!loaded) {
+        setStatus('Plan not found');
+        return;
+      }
+
+      setPlan(loaded);
+      setStatus(`Loaded “${loaded.name}”`);
+    } catch (error) {
+      setStatus(`Load failed: ${describeError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleNew() {
+    const nextPlan: GardenPlan = {
+      id: createId('plan'),
+      name: 'New Garden',
+      widthCm: 1000,
+      heightCm: 800,
+      zones: [],
+      plants: [],
+    };
+
+    setPlan(nextPlan);
+    setSelectedPlanId(nextPlan.id);
+    setStatus('New plan created');
+  }
 
   return (
     <main className="app-shell">
-      <header className="app-header">
-        <div>
-          <h1>Garden Planner</h1>
-          <p>Sketch your garden, place plants, and preview the seasons.</p>
+      <header className="app-titlebar">
+        <div className="brand">
+          <span className="brand-mark">GP</span>
+          <div className="brand-copy">
+            <strong>Garden Planner</strong>
+            <span>{plan.name}</span>
+          </div>
         </div>
-        <div className="plan-meta">
-          <span>{plan.name}</span>
+        <div className="titlebar-meta">
           <span>{plan.widthCm} × {plan.heightCm} cm</span>
+          <span>{plan.zones.length} zones</span>
         </div>
       </header>
 
-      <section className="workspace">
-        <aside className="sidebar">
-          <h2>Layers</h2>
-          <ul>
-            <li>Zones: {plan.zones.length}</li>
-            <li>Plants: {plan.plants.length}</li>
-          </ul>
-          <button type="button" disabled>Add plant</button>
-          <button type="button" disabled>Draw zone</button>
-        </aside>
+      <Toolbar
+        zoom={zoom}
+        onZoomChange={setZoom}
+        busy={busy}
+        canLoad={Boolean(selectedPlanId)}
+        onSave={() => void handleSave()}
+        onLoad={() => void handleLoad()}
+        onNew={handleNew}
+      />
 
-        <div className="canvas-shell">
-          <Stage width={plan.widthCm * scale} height={plan.heightCm * scale}>
-            <Layer>
-              <Rect
-                width={plan.widthCm * scale}
-                height={plan.heightCm * scale}
-                fill="#f6f3e8"
-                stroke="#315b35"
-                strokeWidth={2}
-              />
-              {plan.zones.map((zone) => (
-                <Line
-                  key={zone.id}
-                  points={zone.points.flatMap((point) => [point.x * scale, point.y * scale])}
-                  closed
-                  fill={zoneColors[zone.kind]}
-                  opacity={0.85}
-                  stroke="#315b35"
-                  strokeWidth={1}
-                />
-              ))}
-              {plan.plants.map((plant) => (
-                <Circle
-                  key={plant.id}
-                  x={plant.xCm * scale}
-                  y={plant.yCm * scale}
-                  radius={plant.radiusCm * scale}
-                  fill="#e05d55"
-                  stroke="#7a2f2a"
-                  strokeWidth={1}
-                />
-              ))}
-              <Text text="Plan canvas" x={16} y={16} fill="#315b35" fontSize={18} />
-            </Layer>
-          </Stage>
+      <section className="editor-body">
+        <div className="canvas-column">
+          <PlanCanvas zoom={zoom} onZoomChange={setZoom} onCursorChange={setCursorPoint} />
+          <footer className="status-bar">
+            <span>
+              {cursorPoint
+                ? `X ${Math.round(cursorPoint.x)} cm · Y ${Math.round(cursorPoint.y)} cm`
+                : 'Move over the plan for coordinates'}
+            </span>
+            <span role="status">{status}</span>
+            <span>{Math.round(zoom * 100)}% zoom</span>
+          </footer>
         </div>
+        <PlanSidebar
+          zoom={zoom}
+          onZoomChange={setZoom}
+          savedPlans={savedPlans}
+          selectedPlanId={selectedPlanId}
+          onSelectPlan={setSelectedPlanId}
+        />
       </section>
     </main>
   );
