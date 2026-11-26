@@ -40,3 +40,10 @@ export type GardenPlan = {
   zones: Zone[];
   plants: PlantInstance[];
 };
+
+export type PlanTemplate = {
+  id: string;
+  name: string;
+  plan: GardenPlan;
+  updatedAt: string;
+};

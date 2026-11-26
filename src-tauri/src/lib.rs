@@ -34,6 +34,19 @@ pub fn run() {
         description: "drop_plant_preferred_location",
         sql: "ALTER TABLE plants DROP COLUMN preferred_location;",
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 3,
+        description: "create_templates_table",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS templates (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                plan_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        "#,
+        kind: MigrationKind::Up,
     }];
 
     tauri::Builder::default()

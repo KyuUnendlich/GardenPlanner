@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import PlanCanvas from './components/PlanCanvas';
 import PlantDatabase from './components/PlantDatabase';
 import PlanSidebar from './components/PlanSidebar';
+import TemplateBrowser from './components/TemplateBrowser';
 import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
 import {
@@ -16,7 +17,8 @@ import type { PlanSummary } from './lib/planRepository';
 import { useEditorStore } from './store/useEditorStore';
 import { useGardenStore } from './store/useGardenStore';
 import { usePlantStore } from './store/usePlantStore';
-import type { GardenPlan, Point } from './types/garden';
+import { useTemplateStore } from './store/useTemplateStore';
+import type { GardenPlan, PlanTemplate, Point } from './types/garden';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -28,6 +30,7 @@ export default function App() {
 
   const species = usePlantStore((state) => state.species);
   const loadSpecies = usePlantStore((state) => state.loadSpecies);
+  const loadTemplates = useTemplateStore((state) => state.loadTemplates);
   const setTool = useEditorStore((state) => state.setTool);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
@@ -40,6 +43,7 @@ export default function App() {
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
   const [showPlantDatabase, setShowPlantDatabase] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
 
   async function refreshPlans() {
     const plans = await listPlans();
@@ -50,6 +54,7 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       void loadSpecies();
+      void loadTemplates();
       const plans = await refreshPlans();
       const lastPlanId = getLastOpenedPlanId();
 
@@ -57,7 +62,7 @@ export default function App() {
         await handleSelectPlan(lastPlanId);
       }
     })();
-  }, [loadSpecies]);
+  }, [loadSpecies, loadTemplates]);
 
   async function handleSave() {
     setBusy(true);
@@ -157,6 +162,31 @@ export default function App() {
     setStatus('New plan created');
   }
 
+  function handleApplyTemplate(template: PlanTemplate) {
+    const appliedPlan: GardenPlan = {
+      ...template.plan,
+      id: createId('plan'),
+      name: template.name,
+      zones: template.plan.zones.map((zone) => ({
+        ...zone,
+        id: createId('zone'),
+        points: zone.points.map((point) => ({ ...point })),
+      })),
+      plants: template.plan.plants.map((plant) => ({
+        ...plant,
+        id: createId('plant-instance'),
+      })),
+    };
+
+    setPlan(appliedPlan);
+    setTool('select');
+    setSelectedZoneId(null);
+    setSelectedPlantId(null);
+    setSelectedPlanId('');
+    setShowTemplates(false);
+    setStatus(`Applied template “${template.name}”`);
+  }
+
   function handlePlaceSpecies(speciesId: string) {
     const plant = species.find((record) => record.id === speciesId);
     setSelectedSpeciesId(speciesId);
@@ -191,6 +221,7 @@ export default function App() {
         onSelectPlan={(planId) => void handleSelectPlan(planId)}
         onDeletePlan={() => void handleDeletePlan()}
         onOpenPlants={() => setShowPlantDatabase(true)}
+        onOpenTemplates={() => setShowTemplates(true)}
         onSave={() => void handleSave()}
         onNew={handleNew}
       />
@@ -216,6 +247,15 @@ export default function App() {
             <PlantDatabase
               onClose={() => setShowPlantDatabase(false)}
               onPlace={handlePlaceSpecies}
+            />
+          )
+        : null}
+
+      {showTemplates
+        ? (
+            <TemplateBrowser
+              onClose={() => setShowTemplates(false)}
+              onApply={handleApplyTemplate}
             />
           )
         : null}

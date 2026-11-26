@@ -10,7 +10,7 @@
 - Milestone: Switch the 2D plan to a selected half-month and see which plants are blooming, shown with their colors and approximate coverage.
 
 4. Editing convenience & reuse
-- Milestone: Add default size/height per plant, copy/paste, duplication, presets/templates, and undo/redo for faster garden design.
+- Milestone: Add default size/height per plant, copy/paste, duplication, and undo/redo for faster garden design.
 
 5. 3D / visual preview
 - Milestone: Turn the 2D plan into a tilted or 3D view using simple models or image cutouts, with optional model search and a screenshot/export option.

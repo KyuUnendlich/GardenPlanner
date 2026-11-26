@@ -42,17 +42,14 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
 
   const zoneKind = useEditorStore((state) => state.zoneKind);
   const gridSizeCm = useEditorStore((state) => state.gridSizeCm);
-  const showGrid = useEditorStore((state) => state.showGrid);
-  const snapToGrid = useEditorStore((state) => state.snapToGrid);
-  const showPlantNames = useEditorStore((state) => state.showPlantNames);
+  const gridOpacity = useEditorStore((state) => state.gridOpacity);
+  const zoneEditingEnabled = useEditorStore((state) => state.zoneEditingEnabled);
   const selectedHalfMonth = useEditorStore((state) => state.selectedHalfMonth);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const setZoneKind = useEditorStore((state) => state.setZoneKind);
   const setGridSizeCm = useEditorStore((state) => state.setGridSizeCm);
-  const setShowGrid = useEditorStore((state) => state.setShowGrid);
-  const setSnapToGrid = useEditorStore((state) => state.setSnapToGrid);
-  const setShowPlantNames = useEditorStore((state) => state.setShowPlantNames);
+  const setGridOpacity = useEditorStore((state) => state.setGridOpacity);
   const setSelectedHalfMonth = useEditorStore((state) => state.setSelectedHalfMonth);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
@@ -84,14 +81,16 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
 
   const bloomingPlants = getBloomingPlants(plan, species, selectedHalfMonth);
   const bloomCoverage = approximateCoverageM2(bloomingPlants);
-  const selectedZone = plan.zones.find((zone) => zone.id === selectedZoneId) ?? null;
+  const selectedZone = zoneEditingEnabled
+    ? plan.zones.find((zone) => zone.id === selectedZoneId) ?? null
+    : null;
   const selectedPlant = plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
   const selectedSpecies = selectedPlant
     ? species.find((record) => record.id === selectedPlant.speciesId) ?? null
     : null;
 
   function handleDeleteZone() {
-    if (!selectedZone) {
+    if (!zoneEditingEnabled || !selectedZone) {
       return;
     }
 
@@ -166,25 +165,16 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
             onChange={(event) => setGridSizeCm(Math.max(10, Math.min(500, Number(event.target.value) || 10)))}
           />
         </label>
-        <label className="checkbox-field">
-          <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} />
-          <span>Show grid</span>
-        </label>
-        <label className="checkbox-field">
+        <label className="field">
+          <span>Grid opacity · {Math.round(gridOpacity * 100)}%</span>
           <input
-            type="checkbox"
-            checked={snapToGrid}
-            onChange={(event) => setSnapToGrid(event.target.checked)}
+            type="range"
+            min={0}
+            max={2}
+            step={0.05}
+            value={gridOpacity}
+            onChange={(event) => setGridOpacity(Number(event.target.value))}
           />
-          <span>Snap points to grid</span>
-        </label>
-        <label className="checkbox-field">
-          <input
-            type="checkbox"
-            checked={showPlantNames}
-            onChange={(event) => setShowPlantNames(event.target.checked)}
-          />
-          <span>Show plant names</span>
         </label>
       </section>
 
@@ -223,7 +213,11 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
         <h2>New zone</h2>
         <label className="field">
           <span>Zone type</span>
-          <select value={zoneKind} onChange={(event) => setZoneKind(event.target.value as ZoneKind)}>
+          <select
+            value={zoneKind}
+            disabled={!zoneEditingEnabled}
+            onChange={(event) => setZoneKind(event.target.value as ZoneKind)}
+          >
             {zoneKinds.map((kind) => (
               <option key={kind} value={kind}>
                 {zoneLabels[kind]}
@@ -232,7 +226,9 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
           </select>
         </label>
         <p className="hint">
-          Use the toolbar tools. Rectangle: drag. Polygon/spline: click points, then Enter or the check icon.
+          {zoneEditingEnabled
+            ? 'Use the toolbar tools. Rectangle: drag. Polygon/spline: click points, then Enter or the check icon.'
+            : 'Zone editing is locked. Enable “Allow zone editing” to draw or move zones.'}
         </p>
       </section>
 
@@ -262,7 +258,11 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
                 </button>
               </>
             )
-          : <p className="hint">Click a zone on the canvas to edit it.</p>}
+          : <p className="hint">
+            {zoneEditingEnabled
+              ? 'Click a zone on the canvas to edit it.'
+              : 'Zone editing is locked.'}
+          </p>}
       </section>
 
       <section className="inspector-section">

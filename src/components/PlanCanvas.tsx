@@ -37,6 +37,25 @@ function getPlantLabelColor(color: string): string {
   return luminance < 0.35 ? '#ffffff' : '#172717';
 }
 
+function darkenHex(color: string, amount: number): string {
+  const hex = color.replace('#', '');
+
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return color;
+  }
+
+  const channels = [0, 2, 4].map((index) => {
+    const value = Math.round(Number.parseInt(hex.slice(index, index + 2), 16) * (1 - amount));
+    return Math.max(0, Math.min(255, value)).toString(16).padStart(2, '0');
+  });
+
+  return `#${channels.join('')}`;
+}
+
+function getGridStroke(color: string, opacity: number): string {
+  return opacity <= 1 ? color : darkenHex(color, Math.min(0.5, (opacity - 1) * 0.5));
+}
+
 type PlanCanvasProps = {
   zoom: number;
   onZoomChange: (value: number) => void;
@@ -60,9 +79,11 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const tool = useEditorStore((state) => state.tool);
   const zoneKind = useEditorStore((state) => state.zoneKind);
   const gridSizeCm = useEditorStore((state) => state.gridSizeCm);
+  const gridOpacity = useEditorStore((state) => state.gridOpacity);
   const showGrid = useEditorStore((state) => state.showGrid);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
   const showPlantNames = useEditorStore((state) => state.showPlantNames);
+  const zoneEditingEnabled = useEditorStore((state) => state.zoneEditingEnabled);
   const selectedHalfMonth = useEditorStore((state) => state.selectedHalfMonth);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
@@ -71,6 +92,9 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const addDraftPoint = useEditorStore((state) => state.addDraftPoint);
   const finishDraft = useEditorStore((state) => state.finishDraft);
   const cancelDraft = useEditorStore((state) => state.cancelDraft);
+  const copySelection = useEditorStore((state) => state.copySelection);
+  const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
+  const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
   const setTool = useEditorStore((state) => state.setTool);
@@ -190,7 +214,11 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       return;
     }
 
-    if (selectedZoneId && plan.zones.some((zone) => zone.id === selectedZoneId)) {
+    if (
+      zoneEditingEnabled
+      && selectedZoneId
+      && plan.zones.some((zone) => zone.id === selectedZoneId)
+    ) {
       deleteZone(selectedZoneId);
       setSelectedZoneId(null);
     }
@@ -231,6 +259,24 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
         return;
       }
 
+      if (modifier && key === 'c') {
+        event.preventDefault();
+        copySelection();
+        return;
+      }
+
+      if (modifier && key === 'v') {
+        event.preventDefault();
+        pasteClipboard();
+        return;
+      }
+
+      if (modifier && key === 'd') {
+        event.preventDefault();
+        duplicateSelection();
+        return;
+      }
+
       if (event.key === 'Enter') {
         finishDraft();
       }
@@ -253,9 +299,13 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   }, [
     finishDraft,
     cancelDraft,
+    copySelection,
+    pasteClipboard,
+    duplicateSelection,
     undo,
     redo,
     plan,
+    zoneEditingEnabled,
     deletePlant,
     deleteZone,
     selectedPlantId,
@@ -286,7 +336,10 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     }
 
     if (tool === 'polygon' || tool === 'spline') {
-      addDraftPoint(getPointerCm(event));
+      if (zoneEditingEnabled) {
+        addDraftPoint(getPointerCm(event));
+      }
+
       return;
     }
 
@@ -297,7 +350,10 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
 
   function handleStageMouseDown(event: KonvaEventObject<MouseEvent>) {
     if (tool === 'rectangle') {
-      setRectangleStart(getPointerCm(event));
+      if (zoneEditingEnabled) {
+        setRectangleStart(getPointerCm(event));
+      }
+
       return;
     }
 
@@ -340,7 +396,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       return;
     }
 
-    if (tool !== 'rectangle' || !rectangleStart) {
+    if (!zoneEditingEnabled || tool !== 'rectangle' || !rectangleStart) {
       return;
     }
 
@@ -437,13 +493,16 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     [bloomingPlants],
   );
   const bloomCoverage = useMemo(() => approximateCoverageM2(bloomingPlants), [bloomingPlants]);
+  const gridOverlayOpacity = Math.max(0, Math.min(1, gridOpacity - 1));
   const selectedSpecies = selectedSpeciesId ? speciesById.get(selectedSpeciesId) ?? null : null;
   const placementPreviewColor = selectedSpecies
     ? selectedHalfMonth !== null && !selectedSpecies.bloomHalfMonths.includes(selectedHalfMonth)
       ? '#aeb7ae'
       : selectedSpecies.color
     : '#d95f55';
-  const selectedZone = plan.zones.find((zone) => zone.id === selectedZoneId) ?? null;
+  const selectedZone = zoneEditingEnabled
+    ? plan.zones.find((zone) => zone.id === selectedZoneId) ?? null
+    : null;
   const selectedPlant = plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
   const activePlantDrag = selectedPlant && plantDragOffset?.plantId === selectedPlant.id ? plantDragOffset : null;
   const activePlantRadius = selectedPlant && plantRadiusPreview?.plantId === selectedPlant.id
@@ -503,8 +562,9 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                     <Line
                       key={`grid-x-${x}`}
                       points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
-                      stroke={index % 5 === 0 ? '#cbd8c3' : '#e2e8dd'}
+                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
                       strokeWidth={1}
+                      opacity={Math.min(1, gridOpacity)}
                       listening={false}
                     />
                   ))
@@ -514,8 +574,9 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                     <Line
                       key={`grid-y-${y}`}
                       points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
-                      stroke={index % 5 === 0 ? '#cbd8c3' : '#e2e8dd'}
+                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
                       strokeWidth={1}
+                      opacity={Math.min(1, gridOpacity)}
                       listening={false}
                     />
                   ))
@@ -535,23 +596,62 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                     opacity={isSelected ? 0.95 : 0.78}
                     stroke={isSelected ? '#174c1c' : '#315b35'}
                     strokeWidth={isSelected ? 3 : 1}
-                    draggable={tool === 'select'}
-                    listening={tool === 'select'}
+                    draggable={zoneEditingEnabled && tool === 'select'}
+                    listening={zoneEditingEnabled && tool === 'select'}
                     onMouseDown={(event) => {
+                      if (!zoneEditingEnabled) {
+                        return;
+                      }
+
                       event.cancelBubble = true;
                       setSelectedZoneId(zone.id);
                     }}
                     onClick={(event) => {
+                      if (!zoneEditingEnabled) {
+                        return;
+                      }
+
                       event.cancelBubble = true;
                       setSelectedZoneId(zone.id);
                     }}
-                    onDragMove={(event) =>
-                      setZoneDragOffset({ zoneId: zone.id, dx: event.target.x(), dy: event.target.y() })
-                    }
-                    onDragEnd={(event) => handleZoneDragEnd(zone.id, event)}
+                    onDragMove={(event) => {
+                      if (zoneEditingEnabled) {
+                        setZoneDragOffset({ zoneId: zone.id, dx: event.target.x(), dy: event.target.y() });
+                      }
+                    }}
+                    onDragEnd={(event) => {
+                      if (zoneEditingEnabled) {
+                        handleZoneDragEnd(zone.id, event);
+                      }
+                    }}
                   />
                 );
               })}
+
+              {showGrid && gridOverlayOpacity > 0
+                ? gridXs.map((x, index) => (
+                    <Line
+                      key={`grid-overlay-x-${x}`}
+                      points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
+                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                      strokeWidth={1}
+                      opacity={gridOverlayOpacity}
+                      listening={false}
+                    />
+                  ))
+                : null}
+              {showGrid && gridOverlayOpacity > 0
+                ? gridYs.map((y, index) => (
+                    <Line
+                      key={`grid-overlay-y-${y}`}
+                      points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
+                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                      strokeWidth={1}
+                      opacity={gridOverlayOpacity}
+                      listening={false}
+                    />
+                  ))
+                : null}
 
               {plan.plants.map((plant) => {
                 const plantSpecies = speciesById.get(plant.speciesId);

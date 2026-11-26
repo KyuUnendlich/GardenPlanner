@@ -1,12 +1,17 @@
 import type { ReactNode } from 'react';
 import {
+  Bookmark,
   Check,
   ChevronDown,
+  Clipboard,
+  Copy,
   Database,
   FilePlus,
   Grid3x3,
   Hexagon,
+  Layers,
   Leaf,
+  Lock,
   Magnet,
   Maximize2,
   MousePointer2,
@@ -15,6 +20,7 @@ import {
   Sprout,
   Square,
   Trash,
+  Type,
   X,
   ZoomIn,
   ZoomOut,
@@ -68,6 +74,7 @@ type ToolbarProps = {
   onSelectPlan: (planId: string) => void;
   onDeletePlan: () => void;
   onOpenPlants: () => void;
+  onOpenTemplates: () => void;
   onSave: () => void;
   onNew: () => void;
 };
@@ -84,6 +91,10 @@ function clampZoom(value: number): number {
   return Math.max(0.4, Math.min(3, Number(value.toFixed(2))));
 }
 
+function isZoneTool(tool: DrawingTool): boolean {
+  return tool === 'rectangle' || tool === 'polygon' || tool === 'spline';
+}
+
 export default function Toolbar({
   zoom,
   onZoomChange,
@@ -93,6 +104,7 @@ export default function Toolbar({
   onSelectPlan,
   onDeletePlan,
   onOpenPlants,
+  onOpenTemplates,
   onSave,
   onNew,
 }: ToolbarProps) {
@@ -107,6 +119,10 @@ export default function Toolbar({
   const setSnapToGrid = useEditorStore((state) => state.setSnapToGrid);
   const showGrid = useEditorStore((state) => state.showGrid);
   const setShowGrid = useEditorStore((state) => state.setShowGrid);
+  const showPlantNames = useEditorStore((state) => state.showPlantNames);
+  const setShowPlantNames = useEditorStore((state) => state.setShowPlantNames);
+  const zoneEditingEnabled = useEditorStore((state) => state.zoneEditingEnabled);
+  const setZoneEditingEnabled = useEditorStore((state) => state.setZoneEditingEnabled);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
@@ -115,12 +131,17 @@ export default function Toolbar({
   const draftPoints = useEditorStore((state) => state.draftPoints);
   const finishDraft = useEditorStore((state) => state.finishDraft);
   const cancelDraft = useEditorStore((state) => state.cancelDraft);
+  const clipboard = useEditorStore((state) => state.clipboard);
+  const copySelection = useEditorStore((state) => state.copySelection);
+  const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
+  const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
 
-  const hasSelectedZone = plan.zones.some((zone) => zone.id === selectedZoneId);
+  const hasSelectedZone = zoneEditingEnabled && plan.zones.some((zone) => zone.id === selectedZoneId);
   const hasSelectedPlant = plan.plants.some((plant) => plant.id === selectedPlantId);
   const hasDraft = draftPoints.length > 0;
   const selectedPlanName = savedPlans.find((entry) => entry.id === selectedPlanId)?.name ?? '';
   const canFinishDraft = draftPoints.length >= 3;
+  const canPaste = Boolean(clipboard) && (clipboard?.kind === 'plant' || zoneEditingEnabled);
   const selectedSpeciesName = species.find((record) => record.id === selectedSpeciesId)?.name ?? '';
 
   function handleDeleteSelected() {
@@ -130,7 +151,7 @@ export default function Toolbar({
       return;
     }
 
-    if (!selectedZoneId) {
+    if (!zoneEditingEnabled || !selectedZoneId) {
       return;
     }
 
@@ -178,6 +199,9 @@ export default function Toolbar({
         <IconButton label="Plant database" disabled={busy} onClick={onOpenPlants}>
           <Leaf size={18} />
         </IconButton>
+        <IconButton label="Plan templates" disabled={busy} onClick={onOpenTemplates}>
+          <Bookmark size={18} />
+        </IconButton>
       </div>
 
       <span className="toolbar-separator" />
@@ -188,7 +212,10 @@ export default function Toolbar({
             key={item.id}
             label={item.id === 'plant' && selectedSpeciesName ? `Place ${selectedSpeciesName}` : item.label}
             active={tool === item.id}
-            disabled={item.id === 'plant' && !selectedSpeciesId}
+            disabled={
+              (item.id === 'plant' && !selectedSpeciesId)
+              || (isZoneTool(item.id) && !zoneEditingEnabled)
+            }
             onClick={() => setTool(item.id)}
           >
             {item.icon}
@@ -204,6 +231,23 @@ export default function Toolbar({
         </IconButton>
         <IconButton label="Cancel shape" disabled={!hasDraft} onClick={cancelDraft}>
           <X size={18} />
+        </IconButton>
+        <IconButton
+          label="Copy selected (Ctrl+C)"
+          disabled={!hasSelectedZone && !hasSelectedPlant}
+          onClick={copySelection}
+        >
+          <Copy size={18} />
+        </IconButton>
+        <IconButton label="Paste (Ctrl+V)" disabled={!canPaste} onClick={pasteClipboard}>
+          <Clipboard size={18} />
+        </IconButton>
+        <IconButton
+          label="Duplicate selected (Ctrl+D)"
+          disabled={!hasSelectedZone && !hasSelectedPlant}
+          onClick={duplicateSelection}
+        >
+          <Layers size={18} />
         </IconButton>
         <IconButton
           label="Delete selected"
@@ -223,6 +267,20 @@ export default function Toolbar({
         </IconButton>
         <IconButton label="Toggle grid" active={showGrid} onClick={() => setShowGrid(!showGrid)}>
           <Grid3x3 size={18} />
+        </IconButton>
+        <IconButton
+          label="Show plant names"
+          active={showPlantNames}
+          onClick={() => setShowPlantNames(!showPlantNames)}
+        >
+          <Type size={18} />
+        </IconButton>
+        <IconButton
+          label={zoneEditingEnabled ? 'Lock zones (plant-only mode)' : 'Unlock zones (allow zone editing)'}
+          active={!zoneEditingEnabled}
+          onClick={() => setZoneEditingEnabled(!zoneEditingEnabled)}
+        >
+          <Lock size={18} />
         </IconButton>
       </div>
 
