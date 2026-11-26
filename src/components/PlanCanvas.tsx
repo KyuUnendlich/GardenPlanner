@@ -69,15 +69,30 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   }, []);
 
   const fitPxPerCm = Math.max(
-    0.01,
+    0.001,
     Math.min(
-      Math.max(80, viewport.width - 80) / plan.widthCm,
-      Math.max(80, viewport.height - 80) / plan.heightCm,
+      Math.max(1, viewport.width) / plan.widthCm,
+      Math.max(1, viewport.height) / plan.heightCm,
     ),
   );
   const pxPerCm = fitPxPerCm * zoom;
   const widthPx = plan.widthCm * pxPerCm;
   const heightPx = plan.heightCm * pxPerCm;
+
+  function getBaseOrigin(nextZoom: number) {
+    const nextPxPerCm = fitPxPerCm * nextZoom;
+
+    return {
+      x: (viewport.width - plan.widthCm * nextPxPerCm) / 2,
+      y: (viewport.height - plan.heightCm * nextPxPerCm) / 2,
+    };
+  }
+
+  const baseOrigin = getBaseOrigin(zoom);
+  const origin = {
+    x: baseOrigin.x + pan.x,
+    y: baseOrigin.y + pan.y,
+  };
 
   const gridXs = useMemo(() => {
     const values: number[] = [];
@@ -122,8 +137,8 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     }
 
     const raw = {
-      x: (pointer.x - pan.x) / pxPerCm,
-      y: (pointer.y - pan.y) / pxPerCm,
+      x: (pointer.x - origin.x) / pxPerCm,
+      y: (pointer.y - origin.y) / pxPerCm,
     };
 
     return snap({
@@ -238,6 +253,22 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
 
     const factor = Math.exp(-event.evt.deltaY * 0.0015);
     const nextZoom = Math.max(0.4, Math.min(3, Number((zoom * factor).toFixed(2))));
+    const pointer = event.target.getStage()?.getPointerPosition();
+
+    if (pointer) {
+      const cm = {
+        x: (pointer.x - origin.x) / pxPerCm,
+        y: (pointer.y - origin.y) / pxPerCm,
+      };
+      const nextBaseOrigin = getBaseOrigin(nextZoom);
+      const nextPxPerCm = fitPxPerCm * nextZoom;
+
+      setPan({
+        x: pointer.x - cm.x * nextPxPerCm - nextBaseOrigin.x,
+        y: pointer.y - cm.y * nextPxPerCm - nextBaseOrigin.y,
+      });
+    }
+
     onZoomChange(nextZoom);
   }
 
@@ -274,23 +305,21 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       ref={containerRef}
       style={{ cursor: tool === 'select' ? (panStart ? 'grabbing' : 'grab') : 'crosshair' }}
     >
-      <div className="canvas-center">
-        <div className="canvas-frame" style={{ width: widthPx, height: heightPx }}>
-          <Stage
-            width={widthPx}
-            height={heightPx}
-            onClick={handleStageClick}
-            onMouseDown={handleStageMouseDown}
-            onMouseMove={handleStageMouseMove}
-            onMouseUp={handleStageMouseUp}
-            onWheel={handleStageWheel}
-            onMouseLeave={() => {
-              setPanStart(null);
-              setHoverPoint(null);
-              onCursorChange(null);
-            }}
-          >
-            <Layer x={pan.x} y={pan.y}>
+      <Stage
+        width={viewport.width}
+        height={viewport.height}
+        onClick={handleStageClick}
+        onMouseDown={handleStageMouseDown}
+        onMouseMove={handleStageMouseMove}
+        onMouseUp={handleStageMouseUp}
+        onWheel={handleStageWheel}
+        onMouseLeave={() => {
+          setPanStart(null);
+          setHoverPoint(null);
+          onCursorChange(null);
+        }}
+      >
+        <Layer x={origin.x} y={origin.y}>
               <Rect
                 width={widthPx}
                 height={heightPx}
@@ -454,10 +483,8 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                 fontSize={14}
                 listening={false}
               />
-            </Layer>
-          </Stage>
-        </div>
-      </div>
+        </Layer>
+      </Stage>
     </div>
   );
 }

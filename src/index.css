@@ -230,28 +230,13 @@ button:disabled {
 }
 
 .canvas-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
-  padding: 28px;
-  overflow: auto;
+  overflow: hidden;
   background-color: #dde5d6;
   background-image: radial-gradient(#c6d1bf 1px, transparent 1px);
   background-size: 18px 18px;
-}
-
-.canvas-center {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 100%;
-  min-height: 100%;
-}
-
-.canvas-frame {
-  flex: none;
-  background: #f6f3e8;
-  box-shadow: 0 10px 30px rgba(30, 53, 35, 0.18), 0 0 0 1px rgba(30, 53, 35, 0.25);
-  line-height: 0;
 }
 
 .status-bar {
