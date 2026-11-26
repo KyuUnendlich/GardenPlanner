@@ -3,7 +3,7 @@ import PlanCanvas from './components/PlanCanvas';
 import PlanSidebar from './components/PlanSidebar';
 import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
-import { listPlans, loadPlan, savePlan } from './lib/planRepository';
+import { deletePlan, listPlans, loadPlan, savePlan } from './lib/planRepository';
 import type { PlanSummary } from './lib/planRepository';
 import { useGardenStore } from './store/useGardenStore';
 import type { GardenPlan, Point } from './types/garden';
@@ -26,6 +26,7 @@ export default function App() {
   async function refreshPlans() {
     const plans = await listPlans();
     setSavedPlans(plans);
+    return plans;
   }
 
   useEffect(() => {
@@ -48,9 +49,10 @@ export default function App() {
     }
   }
 
-  async function handleLoad() {
-    if (!selectedPlanId) {
-      setStatus('No saved plan selected');
+  async function handleSelectPlan(planId: string) {
+    setSelectedPlanId(planId);
+
+    if (!planId) {
       return;
     }
 
@@ -58,7 +60,7 @@ export default function App() {
     setStatus('Loading…');
 
     try {
-      const loaded = await loadPlan(selectedPlanId);
+      const loaded = await loadPlan(planId);
 
       if (!loaded) {
         setStatus('Plan not found');
@@ -69,6 +71,33 @@ export default function App() {
       setStatus(`Loaded “${loaded.name}”`);
     } catch (error) {
       setStatus(`Load failed: ${describeError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeletePlan() {
+    if (!selectedPlanId) {
+      setStatus('No saved plan selected');
+      return;
+    }
+
+    const planName = savedPlans.find((entry) => entry.id === selectedPlanId)?.name ?? 'this plan';
+
+    if (!window.confirm(`Delete saved plan “${planName}”? This cannot be undone.`)) {
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Deleting…');
+
+    try {
+      await deletePlan(selectedPlanId);
+      await refreshPlans();
+      setSelectedPlanId('');
+      setStatus(`Deleted “${planName}”`);
+    } catch (error) {
+      setStatus(`Delete failed: ${describeError(error)}`);
     } finally {
       setBusy(false);
     }
@@ -85,7 +114,7 @@ export default function App() {
     };
 
     setPlan(nextPlan);
-    setSelectedPlanId(nextPlan.id);
+    setSelectedPlanId('');
     setStatus('New plan created');
   }
 
@@ -109,9 +138,11 @@ export default function App() {
         zoom={zoom}
         onZoomChange={setZoom}
         busy={busy}
-        canLoad={Boolean(selectedPlanId)}
+        savedPlans={savedPlans}
+        selectedPlanId={selectedPlanId}
+        onSelectPlan={(planId) => void handleSelectPlan(planId)}
+        onDeletePlan={() => void handleDeletePlan()}
         onSave={() => void handleSave()}
-        onLoad={() => void handleLoad()}
         onNew={handleNew}
       />
 
@@ -128,13 +159,7 @@ export default function App() {
             <span>{Math.round(zoom * 100)}% zoom</span>
           </footer>
         </div>
-        <PlanSidebar
-          zoom={zoom}
-          onZoomChange={setZoom}
-          savedPlans={savedPlans}
-          selectedPlanId={selectedPlanId}
-          onSelectPlan={setSelectedPlanId}
-        />
+        <PlanSidebar zoom={zoom} onZoomChange={setZoom} />
       </section>
     </main>
   );

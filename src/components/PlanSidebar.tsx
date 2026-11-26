@@ -1,4 +1,3 @@
-import type { PlanSummary } from '../lib/planRepository';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import type { ZoneKind } from '../types/garden';
@@ -18,9 +17,6 @@ const zoneLabels: Record<ZoneKind, string> = {
 type PlanSidebarProps = {
   zoom: number;
   onZoomChange: (value: number) => void;
-  savedPlans: PlanSummary[];
-  selectedPlanId: string;
-  onSelectPlan: (planId: string) => void;
 };
 
 function clampDimension(value: number): number {
@@ -31,13 +27,7 @@ function clampDimension(value: number): number {
   return Math.max(100, Math.min(20000, Math.round(value)));
 }
 
-export default function PlanSidebar({
-  zoom,
-  onZoomChange,
-  savedPlans,
-  selectedPlanId,
-  onSelectPlan,
-}: PlanSidebarProps) {
+export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const plan = useGardenStore((state) => state.plan);
   const setPlanName = useGardenStore((state) => state.setPlanName);
   const setGardenSize = useGardenStore((state) => state.setGardenSize);
@@ -182,23 +172,6 @@ export default function PlanSidebar({
               </>
             )
           : <p className="hint">Click a zone on the canvas to edit it.</p>}
-      </section>
-
-      <section className="inspector-section">
-        <h2>Saved plans</h2>
-        <label className="field">
-          <span>Plan</span>
-          <select value={selectedPlanId} onChange={(event) => onSelectPlan(event.target.value)}>
-            {savedPlans.length === 0
-              ? <option value="">No saved plans</option>
-              : savedPlans.map((saved) => (
-                  <option key={saved.id} value={saved.id}>
-                    {saved.name}
-                  </option>
-                ))}
-          </select>
-        </label>
-        <p className="hint">Use the folder icon to load and the disk icon to save.</p>
       </section>
     </aside>
   );

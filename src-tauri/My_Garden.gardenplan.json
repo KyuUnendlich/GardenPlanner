@@ -1,0 +1,59 @@
+{
+  "format": "garden-planner",
+  "version": 1,
+  "plan": {
+    "id": "default-plan",
+    "name": "My Garden",
+    "widthCm": 1200,
+    "heightCm": 800,
+    "zones": [
+      {
+        "id": "lawn",
+        "kind": "grass",
+        "smooth": false,
+        "points": [
+          {
+            "x": 150,
+            "y": 150
+          },
+          {
+            "x": 1150,
+            "y": 50
+          },
+          {
+            "x": 1150,
+            "y": 410
+          },
+          {
+            "x": -50,
+            "y": 410
+          }
+        ]
+      },
+      {
+        "id": "flowerbed",
+        "kind": "flowerbed",
+        "smooth": false,
+        "points": [
+          {
+            "x": 80,
+            "y": 460
+          },
+          {
+            "x": 640,
+            "y": 460
+          },
+          {
+            "x": 640,
+            "y": 740
+          },
+          {
+            "x": 80,
+            "y": 740
+          }
+        ]
+      }
+    ],
+    "plants": []
+  }
+}

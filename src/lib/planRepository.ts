@@ -110,6 +110,17 @@ export async function loadPlan(planId: string): Promise<GardenPlan | null> {
   return rows[0] ? parsePlanRow(rows[0]) : null;
 }
 
+export async function deletePlan(planId: string): Promise<void> {
+  const db = await getDatabase();
+
+  if (!db) {
+    writeStoredPlans(readStoredPlans().filter((entry) => entry.id !== planId));
+    return;
+  }
+
+  await db.execute('DELETE FROM garden_plans WHERE id = ?', [planId]);
+}
+
 export async function savePlan(plan: GardenPlan): Promise<void> {
   const normalizedPlan = normalizePlan(plan);
   const db = await getDatabase();

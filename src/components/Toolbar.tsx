@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import {
   Check,
+  ChevronDown,
+  Database,
   FilePlus,
-  FolderOpen,
   Grid3x3,
   Hexagon,
   Magnet,
@@ -16,6 +17,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import type { PlanSummary } from '../lib/planRepository';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import type { DrawingTool } from '../types/garden';
@@ -58,9 +60,11 @@ type ToolbarProps = {
   zoom: number;
   onZoomChange: (value: number) => void;
   busy: boolean;
-  canLoad: boolean;
+  savedPlans: PlanSummary[];
+  selectedPlanId: string;
+  onSelectPlan: (planId: string) => void;
+  onDeletePlan: () => void;
   onSave: () => void;
-  onLoad: () => void;
   onNew: () => void;
 };
 
@@ -79,9 +83,11 @@ export default function Toolbar({
   zoom,
   onZoomChange,
   busy,
-  canLoad,
+  savedPlans,
+  selectedPlanId,
+  onSelectPlan,
+  onDeletePlan,
   onSave,
-  onLoad,
   onNew,
 }: ToolbarProps) {
   const plan = useGardenStore((state) => state.plan);
@@ -101,6 +107,7 @@ export default function Toolbar({
 
   const hasSelectedZone = plan.zones.some((zone) => zone.id === selectedZoneId);
   const hasDraft = draftPoints.length > 0;
+  const selectedPlanName = savedPlans.find((entry) => entry.id === selectedPlanId)?.name ?? '';
   const canFinishDraft = draftPoints.length >= 3;
 
   function handleDeleteZone() {
@@ -118,10 +125,35 @@ export default function Toolbar({
         <IconButton label="New plan" disabled={busy} onClick={onNew}>
           <FilePlus size={18} />
         </IconButton>
-        <IconButton label="Load plan" disabled={busy || !canLoad} onClick={onLoad}>
-          <FolderOpen size={18} />
+        <div
+          className={`toolbar-plan-menu ${busy ? 'disabled' : ''}`}
+          title={selectedPlanName ? `Saved plans: ${selectedPlanName}` : 'Saved plans'}
+        >
+          <Database size={18} />
+          <ChevronDown size={12} />
+          <select
+            aria-label="Saved plans"
+            value={selectedPlanId}
+            disabled={busy}
+            onChange={(event) => onSelectPlan(event.target.value)}
+          >
+            <option value="">Saved plans</option>
+            {savedPlans.map((saved) => (
+              <option key={saved.id} value={saved.id}>
+                {saved.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <IconButton
+          label="Delete saved plan"
+          tone="danger"
+          disabled={busy || !selectedPlanId}
+          onClick={onDeletePlan}
+        >
+          <Trash size={18} />
         </IconButton>
-        <IconButton label="Save plan" tone="primary" disabled={busy} onClick={onSave}>
+        <IconButton label="Save plan to app library" tone="primary" disabled={busy} onClick={onSave}>
           <Save size={18} />
         </IconButton>
       </div>
