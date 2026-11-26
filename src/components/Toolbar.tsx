@@ -145,6 +145,9 @@ export default function Toolbar({
             ))}
           </select>
         </div>
+        <IconButton label="Save plan to app library" tone="primary" disabled={busy} onClick={onSave}>
+          <Save size={18} />
+        </IconButton>
         <IconButton
           label="Delete saved plan"
           tone="danger"
@@ -152,9 +155,6 @@ export default function Toolbar({
           onClick={onDeletePlan}
         >
           <Trash size={18} />
-        </IconButton>
-        <IconButton label="Save plan to app library" tone="primary" disabled={busy} onClick={onSave}>
-          <Save size={18} />
         </IconButton>
       </div>
 
