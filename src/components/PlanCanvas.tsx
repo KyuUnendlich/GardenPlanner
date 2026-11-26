@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { Circle, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import { approximateCoverageM2, getBloomingPlants, halfMonthLabel } from '../lib/bloom';
 import { createId } from '../lib/id';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
@@ -62,6 +63,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const showGrid = useEditorStore((state) => state.showGrid);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
   const showPlantNames = useEditorStore((state) => state.showPlantNames);
+  const selectedHalfMonth = useEditorStore((state) => state.selectedHalfMonth);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
@@ -426,7 +428,21 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     () => new Map(species.map((record) => [record.id, record])),
     [species],
   );
+  const bloomingPlants = useMemo(
+    () => getBloomingPlants(plan, species, selectedHalfMonth),
+    [plan.plants, species, selectedHalfMonth],
+  );
+  const bloomingSpeciesIds = useMemo(
+    () => new Set(bloomingPlants.map((plant) => plant.speciesId)),
+    [bloomingPlants],
+  );
+  const bloomCoverage = useMemo(() => approximateCoverageM2(bloomingPlants), [bloomingPlants]);
   const selectedSpecies = selectedSpeciesId ? speciesById.get(selectedSpeciesId) ?? null : null;
+  const placementPreviewColor = selectedSpecies
+    ? selectedHalfMonth !== null && !selectedSpecies.bloomHalfMonths.includes(selectedHalfMonth)
+      ? '#aeb7ae'
+      : selectedSpecies.color
+    : '#d95f55';
   const selectedZone = plan.zones.find((zone) => zone.id === selectedZoneId) ?? null;
   const selectedPlant = plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
   const activePlantDrag = selectedPlant && plantDragOffset?.plantId === selectedPlant.id ? plantDragOffset : null;
@@ -544,25 +560,51 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                 const radiusCm = plantRadiusPreview?.plantId === plant.id
                   ? Math.max(5, plantRadiusPreview.radiusCm)
                   : plant.radiusCm;
+                const isBloomView = selectedHalfMonth !== null;
+                const isBlooming = isBloomView && bloomingSpeciesIds.has(plant.speciesId);
+                const plantColor = plantSpecies?.color ?? '#d95f55';
+                const fillColor = isBloomView ? (isBlooming ? plantColor : '#aeb7ae') : plantColor;
+                const strokeColor = isSelected
+                  ? '#174c1c'
+                  : isBloomView && !isBlooming
+                    ? '#7f897f'
+                    : '#7a2f2a';
+                const plantOpacity = isBloomView ? (isBlooming ? 1 : 0.28) : (isSelected ? 1 : 0.9);
 
                 const centerX = plant.xCm * pxPerCm + (activeDrag?.dx ?? 0);
                 const centerY = plant.yCm * pxPerCm + (activeDrag?.dy ?? 0);
                 const radiusPx = Math.max(3, radiusCm * pxPerCm);
                 const fontSize = Math.max(8, Math.min(14, radiusPx * 0.28));
                 const labelHeight = fontSize * 1.4;
-                const labelColor = plantSpecies ? getPlantLabelColor(plantSpecies.color) : '#172717';
+                const baseLabelColor = plantSpecies ? getPlantLabelColor(plantSpecies.color) : '#172717';
+                const labelColor = isBloomView && !isBlooming ? '#59645a' : baseLabelColor;
+                const labelOpacity = isBloomView && !isBlooming ? 0.6 : 1;
                 const labelShadowColor = labelColor === '#ffffff' ? 'rgba(0, 0, 0, 0.55)' : '#ffffff';
 
                 return (
                   <Fragment key={plant.id}>
+                    {isBloomView && isBlooming
+                      ? (
+                          <Circle
+                            x={centerX}
+                            y={centerY}
+                            radius={radiusPx + 4}
+                            fill={plantColor}
+                            opacity={0.18}
+                            stroke={plantColor}
+                            strokeWidth={1}
+                            listening={false}
+                          />
+                        )
+                      : null}
                     <Circle
                       x={centerX}
                       y={centerY}
                       radius={radiusPx}
-                      fill={plantSpecies?.color ?? '#d95f55'}
-                      stroke={isSelected ? '#174c1c' : '#7a2f2a'}
+                      fill={fillColor}
+                      stroke={strokeColor}
                       strokeWidth={isSelected ? 3 : 1}
-                      opacity={isSelected ? 1 : 0.9}
+                      opacity={plantOpacity}
                       draggable={tool === 'select'}
                       listening={tool === 'select'}
                       onMouseDown={(event) => {
@@ -605,6 +647,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                             shadowColor={labelShadowColor}
                             shadowBlur={3}
                             shadowOpacity={0.9}
+                            opacity={labelOpacity}
                             listening={false}
                           />
                         )
@@ -619,7 +662,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                       x={hoverPoint.x * pxPerCm}
                       y={hoverPoint.y * pxPerCm}
                       radius={Math.max(3, selectedSpecies.radiusCm * pxPerCm)}
-                      fill={selectedSpecies.color}
+                      fill={placementPreviewColor}
                       stroke="#ffffff"
                       strokeWidth={2}
                       dash={[6, 4]}
@@ -744,7 +787,11 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
                 : null}
 
               <Text
-                text={showGrid ? `Grid ${gridSizeCm} cm · ${snapToGrid ? 'snap on' : 'snap off'}` : 'Grid hidden'}
+                text={
+                  selectedHalfMonth === null
+                    ? (showGrid ? `Grid ${gridSizeCm} cm · ${snapToGrid ? 'snap on' : 'snap off'}` : 'Grid hidden')
+                    : `Bloom ${halfMonthLabel(selectedHalfMonth)} · ${bloomingPlants.length} blooming · ~${bloomCoverage.toFixed(1)} m²`
+                }
                 x={12}
                 y={Math.max(12, heightPx - 26)}
                 fill="#315b35"

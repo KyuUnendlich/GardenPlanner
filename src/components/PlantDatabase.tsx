@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Leaf, Trash, X } from 'lucide-react';
+import { halfMonthCount, halfMonthLabel } from '../lib/bloom';
 import { createId } from '../lib/id';
 import { deleteSpecies, saveSpecies } from '../lib/plantRepository';
 import { usePlantStore } from '../store/usePlantStore';
 import type { PlantSpecies } from '../types/garden';
-
-const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const halfMonthCount = monthLabels.length * 2;
 
 function emptyDraft(): PlantSpecies {
   return {
@@ -18,10 +16,6 @@ function emptyDraft(): PlantSpecies {
     radiusCm: 40,
     heightCm: 60,
   };
-}
-
-function halfMonthLabel(index: number): string {
-  return `${monthLabels[Math.floor(index / 2)]} ${index % 2 === 0 ? 'A' : 'B'}`;
 }
 
 function formatBlooms(values: number[]): string {

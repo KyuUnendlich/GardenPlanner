@@ -10,6 +10,7 @@ type EditorState = {
   showGrid: boolean;
   snapToGrid: boolean;
   showPlantNames: boolean;
+  selectedHalfMonth: number | null;
   selectedZoneId: string | null;
   selectedPlantId: string | null;
   selectedSpeciesId: string | null;
@@ -20,6 +21,7 @@ type EditorState = {
   setShowGrid: (showGrid: boolean) => void;
   setSnapToGrid: (snapToGrid: boolean) => void;
   setShowPlantNames: (showPlantNames: boolean) => void;
+  setSelectedHalfMonth: (halfMonth: number | null) => void;
   setSelectedZoneId: (zoneId: string | null) => void;
   setSelectedPlantId: (plantId: string | null) => void;
   setSelectedSpeciesId: (speciesId: string | null) => void;
@@ -35,6 +37,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   showGrid: true,
   snapToGrid: true,
   showPlantNames: true,
+  selectedHalfMonth: null,
   selectedZoneId: null,
   selectedPlantId: null,
   selectedSpeciesId: null,
@@ -51,6 +54,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setShowGrid: (showGrid) => set({ showGrid }),
   setSnapToGrid: (snapToGrid) => set({ snapToGrid }),
   setShowPlantNames: (showPlantNames) => set({ showPlantNames }),
+  setSelectedHalfMonth: (selectedHalfMonth) => set({ selectedHalfMonth }),
   setSelectedZoneId: (selectedZoneId) =>
     set((state) => ({
       selectedZoneId,

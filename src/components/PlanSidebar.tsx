@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { approximateCoverageM2, getBloomingPlants, halfMonthCount, halfMonthLabel } from '../lib/bloom';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
@@ -43,6 +45,7 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const showGrid = useEditorStore((state) => state.showGrid);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
   const showPlantNames = useEditorStore((state) => state.showPlantNames);
+  const selectedHalfMonth = useEditorStore((state) => state.selectedHalfMonth);
   const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const setZoneKind = useEditorStore((state) => state.setZoneKind);
@@ -50,9 +53,37 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const setShowGrid = useEditorStore((state) => state.setShowGrid);
   const setSnapToGrid = useEditorStore((state) => state.setSnapToGrid);
   const setShowPlantNames = useEditorStore((state) => state.setShowPlantNames);
+  const setSelectedHalfMonth = useEditorStore((state) => state.setSelectedHalfMonth);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
 
+  const bloomSelectRef = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    const element = bloomSelectRef.current;
+
+    if (!element) {
+      return;
+    }
+
+    function handleWheel(event: WheelEvent) {
+      if (event.deltaY === 0) {
+        return;
+      }
+
+      event.preventDefault();
+
+      const direction = event.deltaY > 0 ? 1 : -1;
+      const current = selectedHalfMonth ?? (direction > 0 ? -1 : halfMonthCount);
+      setSelectedHalfMonth((current + direction + halfMonthCount) % halfMonthCount);
+    }
+
+    element.addEventListener('wheel', handleWheel, { passive: false });
+    return () => element.removeEventListener('wheel', handleWheel);
+  }, [selectedHalfMonth, setSelectedHalfMonth]);
+
+  const bloomingPlants = getBloomingPlants(plan, species, selectedHalfMonth);
+  const bloomCoverage = approximateCoverageM2(bloomingPlants);
   const selectedZone = plan.zones.find((zone) => zone.id === selectedZoneId) ?? null;
   const selectedPlant = plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
   const selectedSpecies = selectedPlant
@@ -155,6 +186,37 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
           />
           <span>Show plant names</span>
         </label>
+      </section>
+
+      <section className="inspector-section">
+        <h2>Bloom view</h2>
+        <label className="field">
+          <span>Half-month</span>
+          <select
+            ref={bloomSelectRef}
+            value={selectedHalfMonth ?? ''}
+            onChange={(event) =>
+              setSelectedHalfMonth(event.target.value === '' ? null : Number(event.target.value))
+            }
+          >
+            <option value="">Off · normal colors</option>
+            {Array.from({ length: halfMonthCount }, (_, index) => (
+              <option key={index} value={index}>
+                {halfMonthLabel(index)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {selectedHalfMonth === null
+          ? <p className="hint">Choose a half-month to highlight blooming plants.</p>
+          : (
+              <>
+                <p className="hint">
+                  {bloomingPlants.length} blooming · approx. {bloomCoverage.toFixed(1)} m² coverage
+                </p>
+                <p className="hint">Blooming plants keep their colors; others are dimmed.</p>
+              </>
+            )}
       </section>
 
       <section className="inspector-section">
