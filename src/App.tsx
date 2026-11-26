@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import PlanCanvas from './components/PlanCanvas';
+import PlantDatabase from './components/PlantDatabase';
 import PlanSidebar from './components/PlanSidebar';
 import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
@@ -22,6 +23,7 @@ export default function App() {
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
+  const [showPlantDatabase, setShowPlantDatabase] = useState(false);
 
   async function refreshPlans() {
     const plans = await listPlans();
@@ -142,6 +144,7 @@ export default function App() {
         selectedPlanId={selectedPlanId}
         onSelectPlan={(planId) => void handleSelectPlan(planId)}
         onDeletePlan={() => void handleDeletePlan()}
+        onOpenPlants={() => setShowPlantDatabase(true)}
         onSave={() => void handleSave()}
         onNew={handleNew}
       />
@@ -161,6 +164,8 @@ export default function App() {
         </div>
         <PlanSidebar zoom={zoom} onZoomChange={setZoom} />
       </section>
+
+      {showPlantDatabase ? <PlantDatabase onClose={() => setShowPlantDatabase(false)} /> : null}
     </main>
   );
 }

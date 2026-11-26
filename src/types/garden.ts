@@ -19,7 +19,6 @@ export type PlantSpecies = {
   name: string;
   color: string;
   bloomHalfMonths: number[];
-  preferredLocation: string;
   radiusCm: number;
   heightCm: number;
 };

@@ -6,6 +6,7 @@ import {
   FilePlus,
   Grid3x3,
   Hexagon,
+  Leaf,
   Magnet,
   Maximize2,
   MousePointer2,
@@ -64,6 +65,7 @@ type ToolbarProps = {
   selectedPlanId: string;
   onSelectPlan: (planId: string) => void;
   onDeletePlan: () => void;
+  onOpenPlants: () => void;
   onSave: () => void;
   onNew: () => void;
 };
@@ -87,6 +89,7 @@ export default function Toolbar({
   selectedPlanId,
   onSelectPlan,
   onDeletePlan,
+  onOpenPlants,
   onSave,
   onNew,
 }: ToolbarProps) {
@@ -155,6 +158,9 @@ export default function Toolbar({
           onClick={onDeletePlan}
         >
           <Trash size={18} />
+        </IconButton>
+        <IconButton label="Plant database" disabled={busy} onClick={onOpenPlants}>
+          <Leaf size={18} />
         </IconButton>
       </div>
 

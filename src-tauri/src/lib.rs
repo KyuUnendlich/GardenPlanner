@@ -29,6 +29,11 @@ pub fn run() {
             );
         "#,
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 2,
+        description: "drop_plant_preferred_location",
+        sql: "ALTER TABLE plants DROP COLUMN preferred_location;",
+        kind: MigrationKind::Up,
     }];
 
     tauri::Builder::default()
