@@ -1,0 +1,40 @@
+export type Point = {
+  x: number;
+  y: number;
+};
+
+export type ZoneKind = 'grass' | 'flowerbed' | 'path' | 'soil' | 'water' | 'paved';
+
+export type Zone = {
+  id: string;
+  kind: ZoneKind;
+  points: Point[];
+};
+
+export type PlantSpecies = {
+  id: string;
+  name: string;
+  color: string;
+  bloomHalfMonths: number[];
+  preferredLocation: string;
+  radiusCm: number;
+  heightCm: number;
+};
+
+export type PlantInstance = {
+  id: string;
+  speciesId: string;
+  xCm: number;
+  yCm: number;
+  radiusCm: number;
+  heightCm: number;
+};
+
+export type GardenPlan = {
+  id: string;
+  name: string;
+  widthCm: number;
+  heightCm: number;
+  zones: Zone[];
+  plants: PlantInstance[];
+};

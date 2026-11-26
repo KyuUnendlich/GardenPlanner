@@ -1,0 +1,42 @@
+use tauri_plugin_sql::{Migration, MigrationKind};
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let migrations = vec![Migration {
+        version: 1,
+        description: "create_garden_tables",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS plants (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                color TEXT NOT NULL,
+                bloom_half_months TEXT NOT NULL,
+                preferred_location TEXT NOT NULL,
+                radius_cm REAL NOT NULL,
+                height_cm REAL NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS garden_plans (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                width_cm REAL NOT NULL,
+                height_cm REAL NOT NULL,
+                zones_json TEXT NOT NULL,
+                plants_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        "#,
+        kind: MigrationKind::Up,
+    }];
+
+    tauri::Builder::default()
+        .plugin(
+            tauri_plugin_sql::Builder::default()
+                .add_migrations("sqlite:garden-planner.db", migrations)
+                .build(),
+        )
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
