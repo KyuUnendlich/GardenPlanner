@@ -20,6 +20,7 @@ const LOOK_SENSITIVITY = 0.0022;
 const WALK_SPEED_MPS = 2.5;
 const SPRINT_SPEED_MPS = 5;
 const BOUNDARY_MARGIN_M = 2;
+const RADIAL_BILLBOARD_COUNT = 8;
 
 const zoneColors: Record<ZoneKind, string> = {
   grass: '#a9d07a',
@@ -160,6 +161,44 @@ function PlantBillboard({
   );
 }
 
+function PlantBillboardFan({
+  imageData,
+  x,
+  z,
+  radius,
+  height,
+}: {
+  imageData: string;
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}) {
+  const texture = useLoader(THREE.TextureLoader, imageData);
+
+  useEffect(() => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+  }, [texture]);
+
+  return (
+    <group position={[x, height / 2, z]}>
+      {Array.from({ length: RADIAL_BILLBOARD_COUNT }, (_, index) => (
+        <mesh key={index} rotation={[0, (index * Math.PI * 2) / RADIAL_BILLBOARD_COUNT, 0]}>
+          <planeGeometry args={[Math.max(0.1, radius * 2), height]} />
+          <meshBasicMaterial
+            map={texture}
+            transparent
+            alphaTest={0.05}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 type PlantShapeProps = {
   x: number;
   z: number;
@@ -236,6 +275,19 @@ function PlantMeshes({
         if (record?.imageData && displayMode === 'billboards') {
           return (
             <PlantBillboard
+              key={plant.id}
+              imageData={record.imageData}
+              x={x}
+              z={z}
+              radius={radius}
+              height={height}
+            />
+          );
+        }
+
+        if (record?.imageData && displayMode === 'radialBillboards') {
+          return (
+            <PlantBillboardFan
               key={plant.id}
               imageData={record.imageData}
               x={x}
@@ -452,7 +504,12 @@ export default function Plan3DView() {
   const setPlantDisplayMode = useEditorStore((state) => state.setPlantDisplayMode);
   const exitView = useCallback(() => setViewMode('2d'), [setViewMode]);
   const togglePlantDisplay = useCallback(() => {
-    const next = useEditorStore.getState().plantDisplayMode === 'shapes' ? 'billboards' : 'shapes';
+    const current = useEditorStore.getState().plantDisplayMode;
+    const next = current === 'shapes'
+      ? 'billboards'
+      : current === 'billboards'
+        ? 'radialBillboards'
+        : 'shapes';
     setPlantDisplayMode(next);
   }, [setPlantDisplayMode]);
 
@@ -487,9 +544,13 @@ export default function Plan3DView() {
       </Canvas>
       <div className="view-3d-hint">
         <strong>3D walkthrough</strong>
-        <span>Click to look around · WASD to move · Shift to sprint · Esc to return to 2D</span>
+        <span>Click to look around · WASD to move · Shift to sprint · B cycles plant view · Esc to return to 2D</span>
         <button type="button" className="view-3d-toggle" onClick={togglePlantDisplay}>
-          {plantDisplayMode === 'shapes' ? 'Show 2D images (B)' : 'Show 3D shapes (B)'}
+          {plantDisplayMode === 'shapes'
+            ? 'Show 2D images (B)'
+            : plantDisplayMode === 'billboards'
+              ? `Show ${RADIAL_BILLBOARD_COUNT} images (B)`
+              : 'Show 3D shapes (B)'}
         </button>
       </div>
     </div>
