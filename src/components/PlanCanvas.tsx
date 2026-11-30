@@ -345,6 +345,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
 
     if (tool === 'select' && event.target === event.target.getStage()) {
       setSelectedZoneId(null);
+      setSelectedPlantId(null);
     }
   }
 

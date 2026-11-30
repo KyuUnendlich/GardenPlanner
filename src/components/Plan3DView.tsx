@@ -14,7 +14,7 @@ import type {
 } from '../types/garden';
 
 const CAMERA_HEIGHT_M = 1.8;
-const MAX_PITCH_RAD = Math.PI / 4;
+const MAX_PITCH_RAD = (70 * Math.PI) / 180;
 const LOOK_SENSITIVITY = 0.0022;
 const WALK_SPEED_MPS = 2.5;
 const SPRINT_SPEED_MPS = 5;

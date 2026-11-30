@@ -14,7 +14,6 @@ import {
   Leaf,
   Lock,
   Magnet,
-  Maximize2,
   MousePointer2,
   PenTool,
   Save,
@@ -23,8 +22,6 @@ import {
   Trash,
   Type,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import type { PlanSummary } from '../lib/planRepository';
 import { useEditorStore } from '../store/useEditorStore';
@@ -67,8 +64,6 @@ function IconButton({ label, children, active, disabled, tone = 'default', onCli
 }
 
 type ToolbarProps = {
-  zoom: number;
-  onZoomChange: (value: number) => void;
   busy: boolean;
   savedPlans: PlanSummary[];
   selectedPlanId: string;
@@ -88,17 +83,11 @@ const tools: Array<{ id: DrawingTool; label: string; icon: ReactNode }> = [
   { id: 'spline', label: 'Spline zone', icon: <PenTool size={18} /> },
 ];
 
-function clampZoom(value: number): number {
-  return Math.max(0.4, Math.min(3, Number(value.toFixed(2))));
-}
-
 function isZoneTool(tool: DrawingTool): boolean {
   return tool === 'rectangle' || tool === 'polygon' || tool === 'spline';
 }
 
 export default function Toolbar({
-  zoom,
-  onZoomChange,
   busy,
   savedPlans,
   selectedPlanId,
@@ -297,19 +286,6 @@ export default function Toolbar({
         <Box size={16} />
         {viewMode === '2d' ? 'Change to 3D View' : 'Change to 2D View'}
       </button>
-
-      <div className="toolbar-group">
-        <IconButton label="Zoom out" onClick={() => onZoomChange(clampZoom(zoom - 0.1))}>
-          <ZoomOut size={18} />
-        </IconButton>
-        <IconButton label="Fit to window" onClick={() => onZoomChange(1)}>
-          <Maximize2 size={18} />
-        </IconButton>
-        <IconButton label="Zoom in" onClick={() => onZoomChange(clampZoom(zoom + 0.1))}>
-          <ZoomIn size={18} />
-        </IconButton>
-        <span className="zoom-readout">{Math.round(zoom * 100)}%</span>
-      </div>
     </div>
   );
 }

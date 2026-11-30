@@ -215,8 +215,6 @@ export default function App() {
       </header>
 
       <Toolbar
-        zoom={zoom}
-        onZoomChange={setZoom}
         busy={busy}
         savedPlans={savedPlans}
         selectedPlanId={selectedPlanId}

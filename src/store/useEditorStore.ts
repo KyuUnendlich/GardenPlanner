@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { StateCreator } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { createId } from '../lib/id';
 import type {
   DrawingTool,
@@ -59,7 +61,20 @@ type EditorState = {
   duplicateSelection: () => void;
 };
 
-export const useEditorStore = create<EditorState>((set, get) => ({
+type EditorPreferences = Pick<
+  EditorState,
+  | 'viewMode'
+  | 'plantDisplayMode'
+  | 'gridSizeCm'
+  | 'gridOpacity'
+  | 'showGrid'
+  | 'snapToGrid'
+  | 'showPlantNames'
+  | 'zoneEditingEnabled'
+  | 'selectedHalfMonth'
+>;
+
+const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   viewMode: '2d',
   plantDisplayMode: 'shapes',
   tool: 'select',
@@ -230,4 +245,22 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     get().copySelection();
     get().pasteClipboard();
   },
-}));
+});
+
+export const useEditorStore = create<EditorState>()(
+  persist<EditorState, [], [], EditorPreferences>(createEditorState, {
+    name: 'garden-planner.editor-preferences',
+    storage: createJSONStorage(() => localStorage),
+    partialize: (state) => ({
+      viewMode: state.viewMode,
+      plantDisplayMode: state.plantDisplayMode,
+      gridSizeCm: state.gridSizeCm,
+      gridOpacity: state.gridOpacity,
+      showGrid: state.showGrid,
+      snapToGrid: state.snapToGrid,
+      showPlantNames: state.showPlantNames,
+      zoneEditingEnabled: state.zoneEditingEnabled,
+      selectedHalfMonth: state.selectedHalfMonth,
+    }),
+  }),
+);
