@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { createRoundedPlantGeometry } from '../lib/roundedPlantGeometry';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
@@ -96,9 +97,20 @@ function GardenGrid({ plan, visible }: { plan: GardenPlan; visible: boolean }) {
   );
 }
 
+function RoundedPlantGeometry({ radius, height }: { radius: number; height: number }) {
+  const geometry = useMemo(() => createRoundedPlantGeometry(radius, height), [radius, height]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return <primitive object={geometry} attach="geometry" />;
+}
+
 function PlantGeometry({ radius, height }: { radius: number; height: number }) {
-  const topRadius = height > radius * 2 ? radius * 0.85 : radius;
-  return <cylinderGeometry args={[topRadius, radius, height, 16]} />;
+  if (height > radius * 2) {
+    return <RoundedPlantGeometry radius={radius} height={height} />;
+  }
+
+  return <cylinderGeometry args={[radius, radius, height, 16]} />;
 }
 
 function PlantBillboard({

@@ -30,10 +30,3 @@ big goal:
 
 
 
-
-ignore, notes for dev:
-1. remember toggles for next start of app (snap to grid, etc..)
-2. the image in plant database should be scrollable, to be able to see lower parts of image as well
-3. in 2d view clicking outside of a plant in no zone edit mode should unselect the current plant
-4. the angle in 3d view when doing mouse up / down to look should be changed to 10 degree max (so 70 degrees of vision)
-5. remove the zoom icons in the top bar on the right (zoom out, fit to winodw, zoom in and the 100% text)
