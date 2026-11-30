@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   Bookmark,
+  Box,
   Check,
   ChevronDown,
   Clipboard,
@@ -113,6 +114,8 @@ export default function Toolbar({
   const deletePlant = useGardenStore((state) => state.deletePlant);
   const species = usePlantStore((state) => state.species);
 
+  const viewMode = useEditorStore((state) => state.viewMode);
+  const setViewMode = useEditorStore((state) => state.setViewMode);
   const tool = useEditorStore((state) => state.tool);
   const setTool = useEditorStore((state) => state.setTool);
   const snapToGrid = useEditorStore((state) => state.snapToGrid);
@@ -285,6 +288,15 @@ export default function Toolbar({
       </div>
 
       <div className="toolbar-spacer" />
+
+      <button
+        type="button"
+        className="view-mode-button"
+        onClick={() => setViewMode(viewMode === '2d' ? '3d' : '2d')}
+      >
+        <Box size={16} />
+        {viewMode === '2d' ? 'Change to 3D View' : 'Change to 2D View'}
+      </button>
 
       <div className="toolbar-group">
         <IconButton label="Zoom out" onClick={() => onZoomChange(clampZoom(zoom - 0.1))}>

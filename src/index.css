@@ -214,6 +214,26 @@ button:disabled {
   text-align: center;
 }
 
+.view-mode-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #79a879;
+  border-radius: 7px;
+  background: #dcebd6;
+  color: #174c1c;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.view-mode-button:hover {
+  background: #cfe3c8;
+}
+
 .editor-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
@@ -237,6 +257,38 @@ button:disabled {
   background-color: #dde5d6;
   background-image: radial-gradient(#c6d1bf 1px, transparent 1px);
   background-size: 18px 18px;
+}
+
+.view-3d {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #b9d5e8;
+}
+
+.view-3d canvas {
+  display: block;
+}
+
+.view-3d-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: grid;
+  gap: 3px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  border: 1px solid rgba(31, 58, 40, 0.35);
+  border-radius: 8px;
+  background: rgba(246, 248, 243, 0.92);
+  color: #3d4d40;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.view-3d-hint strong {
+  font-size: 12px;
 }
 
 .status-bar {
@@ -435,6 +487,32 @@ button:disabled {
   padding: 2px;
 }
 
+.field input[type='file'] {
+  height: auto;
+  padding: 5px 6px;
+  font-size: 11px;
+}
+
+.plant-image-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 96px;
+  margin: 0 0 6px;
+  overflow: hidden;
+  border: 1px dashed #b8c7b8;
+  border-radius: 8px;
+  background: #f1f5ee;
+  color: #6a776c;
+  font-size: 11px;
+}
+
+.plant-image-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
 .field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -562,6 +640,14 @@ button:disabled {
   height: 12px;
   border: 1px solid rgba(0, 0, 0, 0.2);
   border-radius: 50%;
+}
+
+.plant-thumb {
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  object-fit: contain;
 }
 
 .plant-row-actions {

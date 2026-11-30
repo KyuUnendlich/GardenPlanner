@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useEditorStore } from '../store/useEditorStore';
+import { useGardenStore } from '../store/useGardenStore';
+import { usePlantStore } from '../store/usePlantStore';
+import type { GardenPlan, PlantSpecies, Point, Zone, ZoneKind } from '../types/garden';
+
+const CAMERA_HEIGHT_M = 1.8;
+const MAX_PITCH_RAD = Math.PI / 4;
+const LOOK_SENSITIVITY = 0.0022;
+const WALK_SPEED_MPS = 2.5;
+const SPRINT_SPEED_MPS = 5;
+const BOUNDARY_MARGIN_M = 2;
+
+const zoneColors: Record<ZoneKind, string> = {
+  grass: '#a9d07a',
+  flowerbed: '#b87a4b',
+  path: '#d6cfbd',
+  soil: '#8a6244',
+  water: '#79b8d6',
+  paved: '#b9b7af',
+  inaccessible: '#8e9491',
+};
+
+function toWorld(point: Point, plan: GardenPlan): [number, number] {
+  return [
+    (point.x - plan.widthCm / 2) / 100,
+    (point.y - plan.heightCm / 2) / 100,
+  ];
+}
+
+function ZoneSurface({ zone, plan }: { zone: Zone; plan: GardenPlan }) {
+  const shape = useMemo(() => {
+    const worldPoints = zone.points.map((point) => {
+      const [x, z] = toWorld(point, plan);
+      return new THREE.Vector2(x, -z);
+    });
+    const sampledPoints = zone.smooth
+      ? new THREE.SplineCurve(worldPoints).getPoints(Math.max(16, worldPoints.length * 8))
+      : worldPoints;
+    const result = new THREE.Shape();
+    result.setFromPoints(sampledPoints);
+    return result;
+  }, [zone, plan.widthCm, plan.heightCm]);
+
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+      <shapeGeometry args={[shape]} />
+      <meshStandardMaterial color={zoneColors[zone.kind]} side={THREE.DoubleSide} roughness={1} />
+    </mesh>
+  );
+}
+
+function GardenGrid({ plan, visible }: { plan: GardenPlan; visible: boolean }) {
+  const gridSizeCm = useEditorStore((state) => state.gridSizeCm);
+
+  const geometry = useMemo(() => {
+    const halfWidth = plan.widthCm / 200;
+    const halfDepth = plan.heightCm / 200;
+    const step = Math.max(10, gridSizeCm) / 100;
+    const columns = Math.floor((halfWidth * 2) / step);
+    const rows = Math.floor((halfDepth * 2) / step);
+    const points: THREE.Vector3[] = [];
+
+    for (let index = 0; index <= columns; index += 1) {
+      const x = -halfWidth + index * step;
+      points.push(new THREE.Vector3(x, 0.006, -halfDepth), new THREE.Vector3(x, 0.006, halfDepth));
+    }
+
+    for (let index = 0; index <= rows; index += 1) {
+      const z = -halfDepth + index * step;
+      points.push(new THREE.Vector3(-halfWidth, 0.006, z), new THREE.Vector3(halfWidth, 0.006, z));
+    }
+
+    return new THREE.BufferGeometry().setFromPoints(points);
+  }, [plan.widthCm, plan.heightCm, gridSizeCm]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  if (!visible) {
+    return null;
+  }
+
+  return (
+    <lineSegments geometry={geometry}>
+      <lineBasicMaterial color="#cbd8c3" opacity={0.9} transparent />
+    </lineSegments>
+  );
+}
+
+function PlantMeshes({ plan, species }: { plan: GardenPlan; species: PlantSpecies[] }) {
+  const speciesById = useMemo(
+    () => new Map(species.map((record) => [record.id, record])),
+    [species],
+  );
+
+  return (
+    <>
+      {plan.plants.map((plant) => {
+        const [x, z] = toWorld({ x: plant.xCm, y: plant.yCm }, plan);
+        const radius = Math.max(0.05, plant.radiusCm / 100);
+        const height = Math.max(0.05, plant.heightCm / 100);
+
+        return (
+          <mesh key={plant.id} position={[x, height / 2, z]}>
+            <cylinderGeometry args={[radius, radius * 1.15, height, 12]} />
+            <meshStandardMaterial
+              color={speciesById.get(plant.speciesId)?.color ?? '#d95f55'}
+              roughness={0.9}
+            />
+          </mesh>
+        );
+      })}
+    </>
+  );
+}
+
+function FirstPersonControls({ plan, onExit }: { plan: GardenPlan; onExit: () => void }) {
+  const { camera, gl } = useThree();
+  const pressedKeys = useRef<Set<string>>(new Set());
+  const yaw = useRef(0);
+  const pitch = useRef(0);
+
+  useEffect(() => {
+    camera.rotation.order = 'YXZ';
+    yaw.current = 0;
+    pitch.current = 0;
+    camera.position.set(0, CAMERA_HEIGHT_M, Math.max(0, plan.heightCm / 200 - 0.25));
+    camera.rotation.set(0, 0, 0);
+  }, [camera, plan.id, plan.widthCm, plan.heightCm]);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    let wasLocked = false;
+
+    const handleClick = () => {
+      if (document.pointerLockElement !== canvas) {
+        void canvas.requestPointerLock();
+      }
+    };
+
+    const handlePointerLockChange = () => {
+      const isLocked = document.pointerLockElement === canvas;
+
+      if (wasLocked && !isLocked) {
+        pressedKeys.current.clear();
+        onExit();
+      }
+
+      wasLocked = isLocked;
+    };
+
+    const handleMouseMove = (event: MouseEvent) => {
+      if (document.pointerLockElement !== canvas) {
+        return;
+      }
+
+      yaw.current -= event.movementX * LOOK_SENSITIVITY;
+      pitch.current -= event.movementY * LOOK_SENSITIVITY;
+      pitch.current = Math.max(-MAX_PITCH_RAD, Math.min(MAX_PITCH_RAD, pitch.current));
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+
+      if (
+        target instanceof HTMLInputElement
+        || target instanceof HTMLSelectElement
+        || target instanceof HTMLTextAreaElement
+        || (target instanceof HTMLElement && target.isContentEditable)
+        || document.querySelector('.modal-backdrop')
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+
+      if (key === 'escape') {
+        if (document.pointerLockElement === canvas) {
+          document.exitPointerLock();
+        }
+
+        onExit();
+        return;
+      }
+
+      if (key === 'w' || key === 'a' || key === 's' || key === 'd' || key === 'shift') {
+        pressedKeys.current.add(key);
+
+        if (key !== 'shift') {
+          event.preventDefault();
+        }
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      pressedKeys.current.delete(event.key.toLowerCase());
+    };
+
+    const handleBlur = () => {
+      pressedKeys.current.clear();
+    };
+
+    canvas.addEventListener('click', handleClick);
+    document.addEventListener('pointerlockchange', handlePointerLockChange);
+    document.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+
+    return () => {
+      canvas.removeEventListener('click', handleClick);
+      document.removeEventListener('pointerlockchange', handlePointerLockChange);
+      document.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      pressedKeys.current.clear();
+
+      if (document.pointerLockElement === canvas) {
+        document.exitPointerLock();
+      }
+    };
+  }, [gl, onExit]);
+
+  useFrame((_, delta) => {
+    camera.rotation.set(pitch.current, yaw.current, 0);
+    camera.position.y = CAMERA_HEIGHT_M;
+
+    let forward = 0;
+    let strafe = 0;
+
+    if (pressedKeys.current.has('w')) {
+      forward += 1;
+    }
+
+    if (pressedKeys.current.has('s')) {
+      forward -= 1;
+    }
+
+    if (pressedKeys.current.has('d')) {
+      strafe += 1;
+    }
+
+    if (pressedKeys.current.has('a')) {
+      strafe -= 1;
+    }
+
+    if (forward === 0 && strafe === 0) {
+      return;
+    }
+
+    const magnitude = Math.hypot(forward, strafe);
+    const speed = (pressedKeys.current.has('shift') ? SPRINT_SPEED_MPS : WALK_SPEED_MPS)
+      * Math.min(delta, 0.1) / magnitude;
+    const sin = Math.sin(yaw.current);
+    const cos = Math.cos(yaw.current);
+    const limitX = plan.widthCm / 200 + BOUNDARY_MARGIN_M;
+    const limitZ = plan.heightCm / 200 + BOUNDARY_MARGIN_M;
+
+    camera.position.x = Math.max(
+      -limitX,
+      Math.min(limitX, camera.position.x + (-sin * forward + cos * strafe) * speed),
+    );
+    camera.position.z = Math.max(
+      -limitZ,
+      Math.min(limitZ, camera.position.z + (-cos * forward - sin * strafe) * speed),
+    );
+  });
+
+  return null;
+}
+
+export default function Plan3DView() {
+  const plan = useGardenStore((state) => state.plan);
+  const species = usePlantStore((state) => state.species);
+  const showGrid = useEditorStore((state) => state.showGrid);
+  const setViewMode = useEditorStore((state) => state.setViewMode);
+  const exitView = useCallback(() => setViewMode('2d'), [setViewMode]);
+
+  return (
+    <div className="view-3d">
+      <Canvas
+        camera={{
+          fov: 72,
+          near: 0.05,
+          far: 250,
+          position: [0, CAMERA_HEIGHT_M, Math.max(0, plan.heightCm / 200 - 0.25)],
+        }}
+      >
+        <color attach="background" args={['#b9d5e8']} />
+        <ambientLight intensity={1.5} />
+        <directionalLight position={[6, 12, 4]} intensity={1.5} />
+
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[plan.widthCm / 100, plan.heightCm / 100]} />
+          <meshStandardMaterial color="#f6f3e8" roughness={1} />
+        </mesh>
+        <GardenGrid plan={plan} visible={showGrid} />
+        {plan.zones.map((zone) => (
+          <ZoneSurface key={zone.id} zone={zone} plan={plan} />
+        ))}
+        <PlantMeshes plan={plan} species={species} />
+        <FirstPersonControls plan={plan} onExit={exitView} />
+      </Canvas>
+      <div className="view-3d-hint">
+        <strong>3D walkthrough</strong>
+        <span>Click to look around · WASD to move · Shift to sprint · Esc to return to 2D</span>
+      </div>
+    </div>
+  );
+}

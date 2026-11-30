@@ -27,3 +27,11 @@
 big goal:
 5. 3D / visual preview
 - Milestone: Turn the 2D plan into a tilted or 3D view using simple models or image cutouts, with optional model search and a screenshot/export option.
+
+
+
+
+ignore, notes for dev:
+remember toggles for next start of app
+scrollable image in plant database, to see lower parts of image as well
+clicking outside of a plant in no zone edit mode should unselect the current plant

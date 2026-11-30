@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { Leaf, Trash, X } from 'lucide-react';
 import { halfMonthCount, halfMonthLabel } from '../lib/bloom';
 import { createId } from '../lib/id';
+import { preparePlantImage } from '../lib/plantImage';
 import { deleteSpecies, saveSpecies } from '../lib/plantRepository';
 import { usePlantStore } from '../store/usePlantStore';
 import type { PlantSpecies } from '../types/garden';
@@ -12,6 +13,7 @@ function emptyDraft(): PlantSpecies {
     id: '',
     name: '',
     color: '#6fae5a',
+    imageData: '',
     bloomHalfMonths: [],
     radiusCm: 40,
     heightCm: 60,
@@ -66,11 +68,38 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
     setDraft({ ...draft, bloomHalfMonths: selected });
   }
 
+  async function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+
+    if (!file) {
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Reading image…');
+
+    try {
+      const imageData = await preparePlantImage(file);
+      setDraft((current) => ({ ...current, imageData }));
+      setStatus('Image ready');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!draft.name.trim()) {
       setStatus('Enter a plant name');
+      return;
+    }
+
+    if (!draft.imageData) {
+      setStatus('Choose an image for the plant');
       return;
     }
 
@@ -161,6 +190,23 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
               />
             </label>
 
+            <label className="field">
+              <span>Image (required)</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={busy}
+                onChange={(event) => void handleImageChange(event)}
+              />
+            </label>
+
+            <div className="plant-image-preview">
+              {draft.imageData
+                ? <img src={draft.imageData} alt={draft.name ? `${draft.name} preview` : 'Plant preview'} />
+                : <span>No image selected</span>}
+            </div>
+            <p className="hint">Transparent PNG images work best in the 3D view.</p>
+
             <div className="field-row">
               <label className="field">
                 <span>Radius (cm)</span>
@@ -237,7 +283,9 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
                           <tr key={record.id}>
                             <td>
                               <span className="plant-name">
-                                <span className="plant-swatch" style={{ backgroundColor: record.color }} />
+                                {record.imageData
+                                  ? <img className="plant-thumb" src={record.imageData} alt="" />
+                                  : <span className="plant-swatch" style={{ backgroundColor: record.color }} />}
                                 {record.name}
                               </span>
                             </td>

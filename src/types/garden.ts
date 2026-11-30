@@ -7,6 +7,8 @@ export type ZoneKind = 'grass' | 'flowerbed' | 'path' | 'soil' | 'water' | 'pave
 
 export type DrawingTool = 'select' | 'plant' | 'rectangle' | 'polygon' | 'spline';
 
+export type ViewMode = '2d' | '3d';
+
 export type Zone = {
   id: string;
   kind: ZoneKind;
@@ -18,6 +20,7 @@ export type PlantSpecies = {
   id: string;
   name: string;
   color: string;
+  imageData: string;
   bloomHalfMonths: number[];
   radiusCm: number;
   heightCm: number;

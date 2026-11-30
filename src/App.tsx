@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Plan3DView from './components/Plan3DView';
 import PlanCanvas from './components/PlanCanvas';
 import PlantDatabase from './components/PlantDatabase';
 import PlanSidebar from './components/PlanSidebar';
@@ -31,6 +32,7 @@ export default function App() {
   const species = usePlantStore((state) => state.species);
   const loadSpecies = usePlantStore((state) => state.loadSpecies);
   const loadTemplates = useTemplateStore((state) => state.loadTemplates);
+  const viewMode = useEditorStore((state) => state.viewMode);
   const setTool = useEditorStore((state) => state.setTool);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
@@ -228,15 +230,19 @@ export default function App() {
 
       <section className="editor-body">
         <div className="canvas-column">
-          <PlanCanvas zoom={zoom} onZoomChange={setZoom} onCursorChange={setCursorPoint} />
+          {viewMode === '3d'
+            ? <Plan3DView />
+            : <PlanCanvas zoom={zoom} onZoomChange={setZoom} onCursorChange={setCursorPoint} />}
           <footer className="status-bar">
             <span>
-              {cursorPoint
-                ? `X ${Math.round(cursorPoint.x)} cm · Y ${Math.round(cursorPoint.y)} cm`
-                : 'Move over the plan for coordinates'}
+              {viewMode === '3d'
+                ? '3D walkthrough · WASD to move · Esc returns to 2D'
+                : cursorPoint
+                  ? `X ${Math.round(cursorPoint.x)} cm · Y ${Math.round(cursorPoint.y)} cm`
+                  : 'Move over the plan for coordinates'}
             </span>
             <span role="status">{status}</span>
-            <span>{Math.round(zoom * 100)}% zoom</span>
+            <span>{viewMode === '3d' ? '1.8 m camera height' : `${Math.round(zoom * 100)}% zoom`}</span>
           </footer>
         </div>
         <PlanSidebar zoom={zoom} onZoomChange={setZoom} />
