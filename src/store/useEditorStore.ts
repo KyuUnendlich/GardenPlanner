@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { createId } from '../lib/id';
-import type { DrawingTool, PlantInstance, Point, ViewMode, Zone, ZoneKind } from '../types/garden';
+import type {
+  DrawingTool,
+  PlantDisplayMode,
+  PlantInstance,
+  Point,
+  ViewMode,
+  Zone,
+  ZoneKind,
+} from '../types/garden';
 import { useGardenStore } from './useGardenStore';
 
 type EditorClipboard =
@@ -13,6 +21,7 @@ function isZoneTool(tool: DrawingTool): boolean {
 
 type EditorState = {
   viewMode: ViewMode;
+  plantDisplayMode: PlantDisplayMode;
   tool: DrawingTool;
   zoneKind: ZoneKind;
   gridSizeCm: number;
@@ -29,6 +38,7 @@ type EditorState = {
   clipboard: EditorClipboard | null;
   pasteCount: number;
   setViewMode: (viewMode: ViewMode) => void;
+  setPlantDisplayMode: (plantDisplayMode: PlantDisplayMode) => void;
   setTool: (tool: DrawingTool) => void;
   setZoneKind: (zoneKind: ZoneKind) => void;
   setGridSizeCm: (gridSizeCm: number) => void;
@@ -51,6 +61,7 @@ type EditorState = {
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   viewMode: '2d',
+  plantDisplayMode: 'shapes',
   tool: 'select',
   zoneKind: 'grass',
   gridSizeCm: 50,
@@ -72,6 +83,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       draftPoints: viewMode === '3d' ? [] : state.draftPoints,
       tool: viewMode === '3d' ? 'select' : state.tool,
     })),
+  setPlantDisplayMode: (plantDisplayMode) => set({ plantDisplayMode }),
   setTool: (tool) =>
     set((state) => {
       const nextTool = !state.zoneEditingEnabled && isZoneTool(tool) ? state.tool : tool;

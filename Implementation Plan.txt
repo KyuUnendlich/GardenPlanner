@@ -35,3 +35,5 @@ ignore, notes for dev:
 remember toggles for next start of app
 scrollable image in plant database, to see lower parts of image as well
 clicking outside of a plant in no zone edit mode should unselect the current plant
+mouse up down to look change to 10 degree max
+remove zoom icon in the top bar on the right, zoom out, fit to winodw, zoom in and the 100% text

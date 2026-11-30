@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
-import type { GardenPlan, PlantSpecies, Point, Zone, ZoneKind } from '../types/garden';
+import type {
+  GardenPlan,
+  PlantDisplayMode,
+  PlantSpecies,
+  Point,
+  Zone,
+  ZoneKind,
+} from '../types/garden';
 
 const CAMERA_HEIGHT_M = 1.8;
 const MAX_PITCH_RAD = Math.PI / 4;
@@ -89,7 +96,118 @@ function GardenGrid({ plan, visible }: { plan: GardenPlan; visible: boolean }) {
   );
 }
 
-function PlantMeshes({ plan, species }: { plan: GardenPlan; species: PlantSpecies[] }) {
+function PlantGeometry({ radius, height }: { radius: number; height: number }) {
+  const topRadius = height > radius * 2 ? radius * 0.85 : radius;
+  return <cylinderGeometry args={[topRadius, radius, height, 16]} />;
+}
+
+function PlantBillboard({
+  imageData,
+  x,
+  z,
+  radius,
+  height,
+}: {
+  imageData: string;
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const { camera } = useThree();
+  const texture = useLoader(THREE.TextureLoader, imageData);
+
+  useEffect(() => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+  }, [texture]);
+
+  useFrame(() => {
+    if (!meshRef.current) {
+      return;
+    }
+
+    meshRef.current.rotation.y = Math.atan2(
+      camera.position.x - x,
+      camera.position.z - z,
+    );
+  });
+
+  return (
+    <mesh ref={meshRef} position={[x, height / 2, z]}>
+      <planeGeometry args={[Math.max(0.1, radius * 2), height]} />
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        alphaTest={0.05}
+        side={THREE.DoubleSide}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
+
+type PlantShapeProps = {
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+};
+
+function TexturedPlantShape({
+  imageData,
+  x,
+  z,
+  radius,
+  height,
+}: PlantShapeProps & { imageData: string }) {
+  const texture = useLoader(THREE.TextureLoader, imageData);
+
+  useEffect(() => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.needsUpdate = true;
+  }, [texture]);
+
+  return (
+    <mesh position={[x, height / 2, z]}>
+      <PlantGeometry radius={radius} height={height} />
+      <meshStandardMaterial
+        map={texture}
+        transparent
+        alphaTest={0.05}
+        side={THREE.DoubleSide}
+        roughness={0.9}
+      />
+    </mesh>
+  );
+}
+
+function ColoredPlantShape({
+  color,
+  x,
+  z,
+  radius,
+  height,
+}: PlantShapeProps & { color: string }) {
+  return (
+    <mesh position={[x, height / 2, z]}>
+      <PlantGeometry radius={radius} height={height} />
+      <meshStandardMaterial color={color} roughness={0.9} />
+    </mesh>
+  );
+}
+
+function PlantMeshes({
+  plan,
+  species,
+  displayMode,
+}: {
+  plan: GardenPlan;
+  species: PlantSpecies[];
+  displayMode: PlantDisplayMode;
+}) {
   const speciesById = useMemo(
     () => new Map(species.map((record) => [record.id, record])),
     [species],
@@ -101,22 +219,58 @@ function PlantMeshes({ plan, species }: { plan: GardenPlan; species: PlantSpecie
         const [x, z] = toWorld({ x: plant.xCm, y: plant.yCm }, plan);
         const radius = Math.max(0.05, plant.radiusCm / 100);
         const height = Math.max(0.05, plant.heightCm / 100);
+        const record = speciesById.get(plant.speciesId);
+
+        if (record?.imageData && displayMode === 'billboards') {
+          return (
+            <PlantBillboard
+              key={plant.id}
+              imageData={record.imageData}
+              x={x}
+              z={z}
+              radius={radius}
+              height={height}
+            />
+          );
+        }
+
+        if (record?.imageData) {
+          return (
+            <TexturedPlantShape
+              key={plant.id}
+              imageData={record.imageData}
+              x={x}
+              z={z}
+              radius={radius}
+              height={height}
+            />
+          );
+        }
 
         return (
-          <mesh key={plant.id} position={[x, height / 2, z]}>
-            <cylinderGeometry args={[radius, radius * 1.15, height, 12]} />
-            <meshStandardMaterial
-              color={speciesById.get(plant.speciesId)?.color ?? '#d95f55'}
-              roughness={0.9}
-            />
-          </mesh>
+          <ColoredPlantShape
+            key={plant.id}
+            color={record?.color ?? '#d95f55'}
+            x={x}
+            z={z}
+            radius={radius}
+            height={height}
+          />
         );
       })}
     </>
   );
 }
 
-function FirstPersonControls({ plan, onExit }: { plan: GardenPlan; onExit: () => void }) {
+function FirstPersonControls({
+  plan,
+  onExit,
+  onTogglePlantDisplay,
+}: {
+  plan: GardenPlan;
+  onExit: () => void;
+  onTogglePlantDisplay: () => void;
+}) {
   const { camera, gl } = useThree();
   const pressedKeys = useRef<Set<string>>(new Set());
   const yaw = useRef(0);
@@ -185,6 +339,11 @@ function FirstPersonControls({ plan, onExit }: { plan: GardenPlan; onExit: () =>
         return;
       }
 
+      if (key === 'b') {
+        onTogglePlantDisplay();
+        return;
+      }
+
       if (key === 'w' || key === 'a' || key === 's' || key === 'd' || key === 'shift') {
         pressedKeys.current.add(key);
 
@@ -222,7 +381,7 @@ function FirstPersonControls({ plan, onExit }: { plan: GardenPlan; onExit: () =>
         document.exitPointerLock();
       }
     };
-  }, [gl, onExit]);
+  }, [gl, onExit, onTogglePlantDisplay]);
 
   useFrame((_, delta) => {
     camera.rotation.set(pitch.current, yaw.current, 0);
@@ -277,7 +436,13 @@ export default function Plan3DView() {
   const species = usePlantStore((state) => state.species);
   const showGrid = useEditorStore((state) => state.showGrid);
   const setViewMode = useEditorStore((state) => state.setViewMode);
+  const plantDisplayMode = useEditorStore((state) => state.plantDisplayMode);
+  const setPlantDisplayMode = useEditorStore((state) => state.setPlantDisplayMode);
   const exitView = useCallback(() => setViewMode('2d'), [setViewMode]);
+  const togglePlantDisplay = useCallback(() => {
+    const next = useEditorStore.getState().plantDisplayMode === 'shapes' ? 'billboards' : 'shapes';
+    setPlantDisplayMode(next);
+  }, [setPlantDisplayMode]);
 
   return (
     <div className="view-3d">
@@ -301,12 +466,19 @@ export default function Plan3DView() {
         {plan.zones.map((zone) => (
           <ZoneSurface key={zone.id} zone={zone} plan={plan} />
         ))}
-        <PlantMeshes plan={plan} species={species} />
-        <FirstPersonControls plan={plan} onExit={exitView} />
+        <PlantMeshes plan={plan} species={species} displayMode={plantDisplayMode} />
+        <FirstPersonControls
+          plan={plan}
+          onExit={exitView}
+          onTogglePlantDisplay={togglePlantDisplay}
+        />
       </Canvas>
       <div className="view-3d-hint">
         <strong>3D walkthrough</strong>
         <span>Click to look around · WASD to move · Shift to sprint · Esc to return to 2D</span>
+        <button type="button" className="view-3d-toggle" onClick={togglePlantDisplay}>
+          {plantDisplayMode === 'shapes' ? 'Show 2D images (B)' : 'Show 3D shapes (B)'}
+        </button>
       </div>
     </div>
   );

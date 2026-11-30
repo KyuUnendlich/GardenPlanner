@@ -291,6 +291,23 @@ button:disabled {
   font-size: 12px;
 }
 
+.view-3d-toggle {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px solid #79a879;
+  border-radius: 5px;
+  background: #eef5eb;
+  color: #174c1c;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.view-3d-toggle:hover {
+  background: #dcebd6;
+}
+
 .status-bar {
   display: flex;
   align-items: center;
