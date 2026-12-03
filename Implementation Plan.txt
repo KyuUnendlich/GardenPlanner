@@ -30,3 +30,13 @@ big goal:
 
 
 
+
+
+Image disappears after saving plant
+Order top bar after themes
+
+
+Plan templates (bookmark icon, Toolbar.tsx:194) opens TemplateBrowser.tsx. It snapshots the current plan (size, zones, plants) into a separate templates table. 
+Apply clones the template with fresh plan/zone/plant IDs into a new unsaved plan, so it never overwrites an existing saved plan.
+
+Saved plans (database dropdown, Toolbar.tsx:166) lists actual plans from garden_plans. Selecting one loads it for editing; the Save button updates that same plan, and Delete removes it.

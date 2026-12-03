@@ -27,6 +27,22 @@ function loadImage(source: string): Promise<HTMLImageElement> {
   });
 }
 
+function hasTransparentPixels(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): boolean {
+  const { data } = context.getImageData(0, 0, width, height);
+
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] < 255) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export async function preparePlantImage(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Choose an image file');
@@ -51,6 +67,10 @@ export async function preparePlantImage(file: File): Promise<string> {
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, width, height);
+
+  if (hasTransparentPixels(context, width, height)) {
+    return canvas.toDataURL('image/png');
+  }
 
   const webp = canvas.toDataURL('image/webp', WEBP_QUALITY);
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
