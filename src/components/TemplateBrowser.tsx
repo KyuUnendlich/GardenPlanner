@@ -5,11 +5,12 @@ import { createId } from '../lib/id';
 import { deleteTemplate, saveTemplate } from '../lib/templateRepository';
 import { useGardenStore } from '../store/useGardenStore';
 import { useTemplateStore } from '../store/useTemplateStore';
-import type { PlanTemplate } from '../types/garden';
+import type { GardenPlan, PlanTemplate } from '../types/garden';
 
 type TemplateBrowserProps = {
   onClose: () => void;
   onApply: (template: PlanTemplate) => void;
+  sourcePlan?: GardenPlan | null;
 };
 
 function formatDate(value: string): string {
@@ -17,8 +18,9 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-export default function TemplateBrowser({ onClose, onApply }: TemplateBrowserProps) {
-  const plan = useGardenStore((state) => state.plan);
+export default function TemplateBrowser({ onClose, onApply, sourcePlan }: TemplateBrowserProps) {
+  const currentPlan = useGardenStore((state) => state.plan);
+  const plan = sourcePlan ?? currentPlan;
   const templates = useTemplateStore((state) => state.templates);
   const loadTemplates = useTemplateStore((state) => state.loadTemplates);
   const [name, setName] = useState(`${plan.name} template`);
@@ -112,7 +114,7 @@ export default function TemplateBrowser({ onClose, onApply }: TemplateBrowserPro
 
         <div className="plant-database-body">
           <form className="plant-form" onSubmit={(event) => void handleSave(event)}>
-            <h3>Save current plan</h3>
+            <h3>{sourcePlan ? `Save “${sourcePlan.name}” as template` : 'Save current plan'}</h3>
 
             <label className="field">
               <span>Template name</span>

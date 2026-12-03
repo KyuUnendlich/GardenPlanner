@@ -110,49 +110,8 @@ select {
   gap: 3px;
 }
 
-.toolbar-plan-menu {
-  position: relative;
+.saved-plans-anchor {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 38px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: #3d4d40;
-}
-
-.toolbar-plan-menu:hover {
-  background: #e7eee3;
-  border-color: #c8d3c5;
-}
-
-.toolbar-plan-menu.disabled {
-  opacity: 0.5;
-}
-
-.toolbar-plan-menu select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 13px;
-  color: #1f2a20;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.toolbar-plan-menu select option {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 13px;
-  color: #1f2a20;
-}
-
-.toolbar-plan-menu.disabled select {
-  cursor: default;
 }
 
 .toolbar-separator {
@@ -451,6 +410,138 @@ button:disabled {
   background: rgba(255, 255, 255, 0.12);
 }
 
+.saved-plans-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  background: transparent;
+}
+
+.saved-plans-popover {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: min(550px, calc(100vw - 24px));
+  max-height: min(520px, calc(100vh - 80px));
+  overflow: hidden;
+  border: 1px solid #17301d;
+  border-radius: 12px;
+  background: #f8faf5;
+  box-shadow: 0 18px 40px rgba(12, 28, 16, 0.28);
+}
+
+.saved-plans-body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+
+.saved-plans-body > .hint:first-child {
+  margin-top: 0;
+}
+
+.plant-picker-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  background: transparent;
+}
+
+.plant-picker-popover {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: min(260px, calc(100vw - 24px));
+  max-height: min(420px, calc(100vh - 80px));
+  overflow: hidden;
+  border: 1px solid #17301d;
+  border-radius: 12px;
+  background: #f8faf5;
+  box-shadow: 0 18px 40px rgba(12, 28, 16, 0.28);
+}
+
+.plant-picker-body {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+}
+
+.plant-picker-body > .hint {
+  margin: 8px;
+}
+
+.plant-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plant-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #1f2a20;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plant-picker-option:hover {
+  background: #e7eee3;
+  border-color: #c8d3c5;
+}
+
+.plant-picker-option.selected {
+  background: #dcebd6;
+  border-color: #79a879;
+}
+
+.plant-picker-image {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d2ddd0;
+  border-radius: 6px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.plant-picker-placeholder {
+  display: inline-block;
+}
+
+.plant-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-current-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e2efe2;
+  color: #2f6b3c;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
 .plant-database-body {
   display: grid;
   flex: 1;
@@ -683,7 +774,18 @@ button:disabled {
   color: #2f6b3c;
 }
 
+.plant-row-actions .template-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: #c8d3c5;
+  color: #425044;
+}
+
 .plant-row-actions .danger-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border-color: #e0bbb6;
   color: #9d3d35;
 }

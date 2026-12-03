@@ -3,6 +3,7 @@ import Plan3DView from './components/Plan3DView';
 import PlanCanvas from './components/PlanCanvas';
 import PlantDatabase from './components/PlantDatabase';
 import PlanSidebar from './components/PlanSidebar';
+import SavedPlansBrowser from './components/SavedPlansBrowser';
 import TemplateBrowser from './components/TemplateBrowser';
 import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
@@ -45,7 +46,10 @@ export default function App() {
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
   const [showPlantDatabase, setShowPlantDatabase] = useState(false);
+  const [showSavedPlans, setShowSavedPlans] = useState(false);
+  const [savedPlansAnchor, setSavedPlansAnchor] = useState<{ left: number; top: number } | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [templateSourcePlan, setTemplateSourcePlan] = useState<GardenPlan | null>(null);
 
   async function refreshPlans() {
     const plans = await listPlans();
@@ -114,13 +118,13 @@ export default function App() {
     }
   }
 
-  async function handleDeletePlan() {
-    if (!selectedPlanId) {
+  async function handleDeletePlan(planId: string) {
+    if (!planId) {
       setStatus('No saved plan selected');
       return;
     }
 
-    const planName = savedPlans.find((entry) => entry.id === selectedPlanId)?.name ?? 'this plan';
+    const planName = savedPlans.find((entry) => entry.id === planId)?.name ?? 'this plan';
 
     if (!window.confirm(`Delete saved plan “${planName}”? This cannot be undone.`)) {
       return;
@@ -130,17 +134,53 @@ export default function App() {
     setStatus('Deleting…');
 
     try {
-      await deletePlan(selectedPlanId);
+      await deletePlan(planId);
       await refreshPlans();
-      setSelectedPlanId('');
 
-      if (getLastOpenedPlanId() === selectedPlanId) {
+      if (selectedPlanId === planId) {
+        setSelectedPlanId('');
+      }
+
+      if (getLastOpenedPlanId() === planId) {
         setLastOpenedPlanId('');
       }
 
       setStatus(`Deleted “${planName}”`);
     } catch (error) {
       setStatus(`Delete failed: ${describeError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleOpenSavedPlans(anchor: { left: number; top: number } | null) {
+    setSavedPlansAnchor(anchor);
+    setShowSavedPlans(true);
+  }
+
+  function handleOpenSavedPlan(planId: string) {
+    setShowSavedPlans(false);
+    void handleSelectPlan(planId);
+  }
+
+  async function handleSavePlanAsTemplate(planId: string) {
+    setShowSavedPlans(false);
+    setBusy(true);
+    setStatus('Loading…');
+
+    try {
+      const loaded = await loadPlan(planId);
+
+      if (!loaded) {
+        setStatus('Plan not found');
+        return;
+      }
+
+      setTemplateSourcePlan(loaded);
+      setShowTemplates(true);
+      setStatus(`Choose a name to save “${loaded.name}” as a template`);
+    } catch (error) {
+      setStatus(`Load failed: ${describeError(error)}`);
     } finally {
       setBusy(false);
     }
@@ -185,6 +225,7 @@ export default function App() {
     setSelectedZoneId(null);
     setSelectedPlantId(null);
     setSelectedPlanId('');
+    setTemplateSourcePlan(null);
     setShowTemplates(false);
     setStatus(`Applied template “${template.name}”`);
   }
@@ -216,12 +257,8 @@ export default function App() {
 
       <Toolbar
         busy={busy}
-        savedPlans={savedPlans}
-        selectedPlanId={selectedPlanId}
-        onSelectPlan={(planId) => void handleSelectPlan(planId)}
-        onDeletePlan={() => void handleDeletePlan()}
+        onOpenSavedPlans={handleOpenSavedPlans}
         onOpenPlants={() => setShowPlantDatabase(true)}
-        onOpenTemplates={() => setShowTemplates(true)}
         onSave={() => void handleSave()}
         onNew={handleNew}
       />
@@ -255,10 +292,29 @@ export default function App() {
           )
         : null}
 
+      {showSavedPlans
+        ? (
+            <SavedPlansBrowser
+              plans={savedPlans}
+              selectedPlanId={selectedPlanId}
+              position={savedPlansAnchor}
+              busy={busy}
+              onClose={() => setShowSavedPlans(false)}
+              onOpen={handleOpenSavedPlan}
+              onSaveAsTemplate={(planId) => void handleSavePlanAsTemplate(planId)}
+              onDelete={(planId) => void handleDeletePlan(planId)}
+            />
+          )
+        : null}
+
       {showTemplates
         ? (
             <TemplateBrowser
-              onClose={() => setShowTemplates(false)}
+              sourcePlan={templateSourcePlan}
+              onClose={() => {
+                setShowTemplates(false);
+                setTemplateSourcePlan(null);
+              }}
               onApply={handleApplyTemplate}
             />
           )

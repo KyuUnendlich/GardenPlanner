@@ -1,9 +1,7 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
-  Bookmark,
   Box,
   Check,
-  ChevronDown,
   Clipboard,
   Copy,
   Database,
@@ -14,7 +12,6 @@ import {
   Leaf,
   Lock,
   Magnet,
-  MousePointer2,
   PenTool,
   Save,
   Sprout,
@@ -23,7 +20,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import type { PlanSummary } from '../lib/planRepository';
+import PlantPicker from './PlantPicker';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
@@ -35,10 +32,19 @@ type IconButtonProps = {
   active?: boolean;
   disabled?: boolean;
   tone?: 'default' | 'primary' | 'danger';
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   onClick: () => void;
 };
 
-function IconButton({ label, children, active, disabled, tone = 'default', onClick }: IconButtonProps) {
+function IconButton({
+  label,
+  children,
+  active,
+  disabled,
+  tone = 'default',
+  buttonRef,
+  onClick,
+}: IconButtonProps) {
   const className = [
     'icon-button',
     active ? 'active' : '',
@@ -50,6 +56,7 @@ function IconButton({ label, children, active, disabled, tone = 'default', onCli
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={className}
       title={label}
@@ -65,19 +72,13 @@ function IconButton({ label, children, active, disabled, tone = 'default', onCli
 
 type ToolbarProps = {
   busy: boolean;
-  savedPlans: PlanSummary[];
-  selectedPlanId: string;
-  onSelectPlan: (planId: string) => void;
-  onDeletePlan: () => void;
+  onOpenSavedPlans: (anchor: { left: number; top: number } | null) => void;
   onOpenPlants: () => void;
-  onOpenTemplates: () => void;
   onSave: () => void;
   onNew: () => void;
 };
 
 const tools: Array<{ id: DrawingTool; label: string; icon: ReactNode }> = [
-  { id: 'select', label: 'Select / move', icon: <MousePointer2 size={18} /> },
-  { id: 'plant', label: 'Place plant', icon: <Sprout size={18} /> },
   { id: 'rectangle', label: 'Rectangle zone', icon: <Square size={18} /> },
   { id: 'polygon', label: 'Polygon zone', icon: <Hexagon size={18} /> },
   { id: 'spline', label: 'Spline zone', icon: <PenTool size={18} /> },
@@ -89,15 +90,15 @@ function isZoneTool(tool: DrawingTool): boolean {
 
 export default function Toolbar({
   busy,
-  savedPlans,
-  selectedPlanId,
-  onSelectPlan,
-  onDeletePlan,
+  onOpenSavedPlans,
   onOpenPlants,
-  onOpenTemplates,
   onSave,
   onNew,
 }: ToolbarProps) {
+  const savedPlansAnchorRef = useRef<HTMLSpanElement>(null);
+  const plantPickerAnchorRef = useRef<HTMLButtonElement>(null);
+  const [showPlantPicker, setShowPlantPicker] = useState(false);
+  const [plantPickerAnchor, setPlantPickerAnchor] = useState<{ left: number; top: number } | null>(null);
   const plan = useGardenStore((state) => state.plan);
   const deleteZone = useGardenStore((state) => state.deleteZone);
   const deletePlant = useGardenStore((state) => state.deletePlant);
@@ -120,6 +121,7 @@ export default function Toolbar({
   const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
   const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
+  const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
   const draftPoints = useEditorStore((state) => state.draftPoints);
   const finishDraft = useEditorStore((state) => state.finishDraft);
   const cancelDraft = useEditorStore((state) => state.cancelDraft);
@@ -131,7 +133,6 @@ export default function Toolbar({
   const hasSelectedZone = zoneEditingEnabled && plan.zones.some((zone) => zone.id === selectedZoneId);
   const hasSelectedPlant = plan.plants.some((plant) => plant.id === selectedPlantId);
   const hasDraft = draftPoints.length > 0;
-  const selectedPlanName = savedPlans.find((entry) => entry.id === selectedPlanId)?.name ?? '';
   const canFinishDraft = draftPoints.length >= 3;
   const canPaste = Boolean(clipboard) && (clipboard?.kind === 'plant' || zoneEditingEnabled);
   const selectedSpeciesName = species.find((record) => record.id === selectedSpeciesId)?.name ?? '';
@@ -151,48 +152,72 @@ export default function Toolbar({
     setSelectedZoneId(null);
   }
 
+  function handleOpenSavedPlans() {
+    const rect = savedPlansAnchorRef.current?.getBoundingClientRect();
+
+    if (!rect) {
+      onOpenSavedPlans(null);
+      return;
+    }
+
+    const popoverWidth = Math.min(550, window.innerWidth - 24);
+
+    onOpenSavedPlans({
+      left: Math.max(12, Math.min(rect.left, window.innerWidth - popoverWidth - 12)),
+      top: rect.bottom + 6,
+    });
+  }
+
+  function handleOpenPlantPicker() {
+    const rect = plantPickerAnchorRef.current?.getBoundingClientRect();
+
+    if (!rect) {
+      setPlantPickerAnchor(null);
+      setShowPlantPicker(true);
+      return;
+    }
+
+    const popoverWidth = Math.min(260, window.innerWidth - 24);
+
+    setPlantPickerAnchor({
+      left: Math.max(12, Math.min(rect.left, window.innerWidth - popoverWidth - 12)),
+      top: rect.bottom + 6,
+    });
+    setShowPlantPicker(true);
+  }
+
+  function handleSelectPlantSpecies(speciesId: string) {
+    setSelectedSpeciesId(speciesId);
+    setTool('plant');
+    setShowPlantPicker(false);
+  }
+
   return (
-    <div className="toolbar" role="toolbar" aria-label="Editor toolbar">
+    <>
+      <div className="toolbar" role="toolbar" aria-label="Editor toolbar">
       <div className="toolbar-group">
         <IconButton label="New plan" disabled={busy} onClick={onNew}>
           <FilePlus size={18} />
         </IconButton>
-        <div
-          className={`toolbar-plan-menu ${busy ? 'disabled' : ''}`}
-          title={selectedPlanName ? `Saved plans: ${selectedPlanName}` : 'Saved plans'}
-        >
-          <Database size={18} />
-          <ChevronDown size={12} />
-          <select
-            aria-label="Saved plans"
-            value={selectedPlanId}
-            disabled={busy}
-            onChange={(event) => onSelectPlan(event.target.value)}
-          >
-            <option value="">Saved plans</option>
-            {savedPlans.map((saved) => (
-              <option key={saved.id} value={saved.id}>
-                {saved.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <span ref={savedPlansAnchorRef} className="saved-plans-anchor">
+          <IconButton label="Saved plans" disabled={busy} onClick={handleOpenSavedPlans}>
+            <Database size={18} />
+          </IconButton>
+        </span>
         <IconButton label="Save plan to app library" tone="primary" disabled={busy} onClick={onSave}>
           <Save size={18} />
         </IconButton>
-        <IconButton
-          label="Delete saved plan"
-          tone="danger"
-          disabled={busy || !selectedPlanId}
-          onClick={onDeletePlan}
-        >
-          <Trash size={18} />
-        </IconButton>
+        <span className="toolbar-separator" />
         <IconButton label="Plant database" disabled={busy} onClick={onOpenPlants}>
           <Leaf size={18} />
         </IconButton>
-        <IconButton label="Plan templates" disabled={busy} onClick={onOpenTemplates}>
-          <Bookmark size={18} />
+        <IconButton
+          label={selectedSpeciesName ? `Place ${selectedSpeciesName}` : 'Place plant'}
+          active={tool === 'plant'}
+          buttonRef={plantPickerAnchorRef}
+          onClick={handleOpenPlantPicker}
+        >
+          <Sprout size={18} />
         </IconButton>
       </div>
 
@@ -202,12 +227,9 @@ export default function Toolbar({
         {tools.map((item) => (
           <IconButton
             key={item.id}
-            label={item.id === 'plant' && selectedSpeciesName ? `Place ${selectedSpeciesName}` : item.label}
+            label={item.label}
             active={tool === item.id}
-            disabled={
-              (item.id === 'plant' && !selectedSpeciesId)
-              || (isZoneTool(item.id) && !zoneEditingEnabled)
-            }
+            disabled={isZoneTool(item.id) && !zoneEditingEnabled}
             onClick={() => setTool(item.id)}
           >
             {item.icon}
@@ -286,6 +308,19 @@ export default function Toolbar({
         <Box size={16} />
         {viewMode === '2d' ? 'Change to 3D View' : 'Change to 2D View'}
       </button>
-    </div>
+      </div>
+
+      {showPlantPicker
+        ? (
+            <PlantPicker
+              species={species}
+              selectedSpeciesId={selectedSpeciesId}
+              position={plantPickerAnchor}
+              onClose={() => setShowPlantPicker(false)}
+              onSelect={handleSelectPlantSpecies}
+            />
+          )
+        : null}
+    </>
   );
 }

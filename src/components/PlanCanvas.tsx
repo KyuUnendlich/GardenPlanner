@@ -97,6 +97,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
+  const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
   const setTool = useEditorStore((state) => state.setTool);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -286,6 +287,9 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
         setRectangleStart(null);
         setPlantDragOffset(null);
         setPlantRadiusPreview(null);
+
+        setSelectedSpeciesId(null);
+        setTool('select');
       }
 
       if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -310,8 +314,12 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     deleteZone,
     selectedPlantId,
     selectedZoneId,
+    selectedSpeciesId,
+    tool,
     setSelectedPlantId,
     setSelectedZoneId,
+    setSelectedSpeciesId,
+    setTool,
   ]);
 
   function handleStageClick(event: KonvaEventObject<MouseEvent>) {
