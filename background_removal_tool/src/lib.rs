@@ -69,20 +69,21 @@ pub fn remove_background(
     opts: &BgRemoveOptions,
     models_dir: &Path,
 ) -> Result<(), BgRemoveError> {
-    let model_path = models::resolve_model_path(opts.model, models_dir);
-    if !model_path.exists() {
-        return Err(BgRemoveError::ModelMissing(model_path.display().to_string()));
-    }
+    let model_path = models::locate_model(opts.model, models_dir).ok_or_else(|| {
+        BgRemoveError::ModelMissing(
+            models::resolve_model_path(opts.model, models_dir)
+                .display()
+                .to_string(),
+        )
+    })?;
 
     let image = preprocess::load_rgb(input).map_err(|e| BgRemoveError::Decode(e.to_string()))?;
     let prepared = preprocess::prepare(&image, opts.model);
 
-    let mut session =
-        infer::load_session(&model_path).map_err(|e| BgRemoveError::Inference(e.to_string()))?;
-    let mask = infer::run_mask(&mut session, opts.model, &prepared)
+    let mask = infer::run(&model_path, opts.model, &prepared)
         .map_err(|e| BgRemoveError::Inference(e.to_string()))?;
 
-    let alpha = postprocess::refine_mask(&mask, image.width(), image.height(), opts);
+    let alpha = postprocess::refine_mask(&mask, &image, opts);
     let cutout = postprocess::composite(&image, &alpha);
     postprocess::save_rgba(&cutout, output).map_err(|e| BgRemoveError::Encode(e.to_string()))?;
     Ok(())

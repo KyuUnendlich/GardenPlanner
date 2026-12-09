@@ -50,7 +50,7 @@ impl ModelId {
                 download_url: Some(
                     "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
                 ),
-                sha256: None,
+                sha256: Some("309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"),
             },
             ModelId::IsNetGeneralUse => ModelSpec {
                 id: self,
@@ -96,4 +96,36 @@ impl ModelId {
 /// Return the on-disk path a model is expected at inside `models_dir`.
 pub fn resolve_model_path(id: ModelId, models_dir: &Path) -> PathBuf {
     models_dir.join(id.file_name())
+}
+
+/// Find a model on disk.
+///
+/// Searches `models_dir` first, then — for bundled models — the `models/`
+/// directory next to the current executable and, during development, the
+/// crate's own `models/` directory.
+pub fn locate_model(id: ModelId, models_dir: &Path) -> Option<PathBuf> {
+    let primary = models_dir.join(id.file_name());
+    if primary.exists() {
+        return Some(primary);
+    }
+
+    if id.spec().bundled {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let candidate = dir.join("models").join(id.file_name());
+                if candidate.exists() {
+                    return Some(candidate);
+                }
+            }
+        }
+
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("models")
+            .join(id.file_name());
+        if manifest.exists() {
+            return Some(manifest);
+        }
+    }
+
+    None
 }
