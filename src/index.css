@@ -657,6 +657,40 @@ button:disabled {
   color: #fff;
 }
 
+.quality-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.quality-toggle button {
+  height: 28px;
+  border: 1px solid #c8d3c5;
+  border-radius: 5px;
+  background: #fff;
+  color: #4c5b4f;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.quality-toggle button.active {
+  border-color: #2f6b3c;
+  background: #2f6b3c;
+  color: #fff;
+}
+
+.remove-background-button {
+  width: 100%;
+  height: 32px;
+  margin-bottom: 6px;
+  border: 1px solid #2f6b3c;
+  border-radius: 6px;
+  background: #2f6b3c;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .form-actions {
   display: flex;
   gap: 8px;

@@ -67,8 +67,6 @@ pub fn run(model_path: &Path, model: ModelId, input: &PreparedInput) -> Result<M
 }
 
 fn run_mask(session: &mut Session, model: ModelId, input: &PreparedInput) -> Result<Mask> {
-    let _ = model;
-
     let input_name = session
         .inputs()
         .first()
@@ -96,7 +94,7 @@ fn run_mask(session: &mut Session, model: ModelId, input: &PreparedInput) -> Res
         .map_err(|e| anyhow!("ONNX inference failed: {e}"))?;
 
     // U²-Net/DIS/BiRefNet all return several supervision masks; the first graph
-    // output is the fused mask.
+    // output is the fused mask. BiRefNet emits logits, so apply a sigmoid first.
     let (_shape, raw) = outputs[0]
         .try_extract_tensor::<f32>()
         .map_err(|e| anyhow!("failed to read output tensor: {e}"))?;
@@ -108,13 +106,21 @@ fn run_mask(session: &mut Session, model: ModelId, input: &PreparedInput) -> Res
         ));
     }
 
+    let activated;
+    let values: &[f32] = if model == ModelId::BiRefNetGeneralLite {
+        activated = raw.iter().map(|&value| sigmoid(value)).collect::<Vec<_>>();
+        &activated
+    } else {
+        raw
+    };
+
     let (mut min, mut max) = (f32::INFINITY, f32::NEG_INFINITY);
-    for &value in raw {
+    for &value in values {
         min = min.min(value);
         max = max.max(value);
     }
     let range = (max - min).max(1e-6);
-    let data = raw
+    let data = values
         .iter()
         .map(|&value| ((value - min) / range).clamp(0.0, 1.0))
         .collect();
@@ -124,4 +130,8 @@ fn run_mask(session: &mut Session, model: ModelId, input: &PreparedInput) -> Res
         height: size as u32,
         data,
     })
+}
+
+fn sigmoid(value: f32) -> f32 {
+    1.0 / (1.0 + (-value).exp())
 }

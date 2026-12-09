@@ -26,12 +26,12 @@ pub fn load_rgb(path: &Path) -> Result<RgbImage> {
 /// Per-model normalization constants `(mean, std)`, in RGB order.
 fn normalization(model: ModelId) -> ([f32; 3], [f32; 3]) {
     match model {
-        // ImageNet mean/std, matching rembg's U²-Net preprocessing.
-        ModelId::U2NetP => ([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-        // DIS / BiRefNet family: pixels scaled to 0..=1, mean 0.5, std 1.0.
-        ModelId::IsNetGeneralUse | ModelId::BiRefNetGeneralLite => {
-            ([0.5, 0.5, 0.5], [1.0, 1.0, 1.0])
+        // ImageNet mean/std, matching rembg's U²-Net and BiRefNet preprocessing.
+        ModelId::U2NetP | ModelId::BiRefNetGeneralLite => {
+            ([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
         }
+        // DIS / IS-Net: pixels scaled to 0..=1, mean 0.5, std 1.0.
+        ModelId::IsNetGeneralUse => ([0.5, 0.5, 0.5], [1.0, 1.0, 1.0]),
     }
 }
 

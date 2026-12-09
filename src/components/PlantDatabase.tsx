@@ -2,11 +2,19 @@ import { useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Leaf, Trash, X } from 'lucide-react';
 import { halfMonthCount, halfMonthLabel } from '../lib/bloom';
+import { onBackgroundProgress, removeImageBackgroundFromDataUrl } from '../lib/backgroundRemoval';
+import type { BackgroundModel } from '../lib/backgroundRemoval';
 import { createId } from '../lib/id';
 import { preparePlantImage } from '../lib/plantImage';
 import { deleteSpecies, saveSpecies } from '../lib/plantRepository';
 import { usePlantStore } from '../store/usePlantStore';
 import type { PlantSpecies } from '../types/garden';
+
+const QUALITY_OPTIONS: { id: BackgroundModel; label: string; download: string }[] = [
+  { id: 'u2netp', label: 'Fast', download: '' },
+  { id: 'isnet', label: 'Balanced', download: '~178 MB' },
+  { id: 'birefnet', label: 'High', download: '~214 MB' },
+];
 
 function emptyDraft(): PlantSpecies {
   return {
@@ -40,6 +48,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
   const [draft, setDraft] = useState<PlantSpecies>(emptyDraft);
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
+  const [quality, setQuality] = useState<BackgroundModel>('u2netp');
 
   useEffect(() => {
     void refreshSpecies();
@@ -86,6 +95,54 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveBackground() {
+    if (!draft.imageData) {
+      setStatus('Choose an image first');
+      return;
+    }
+
+    const option = QUALITY_OPTIONS.find((entry) => entry.id === quality) ?? QUALITY_OPTIONS[0];
+
+    if (
+      option.download &&
+      !window.confirm(
+        `The ${option.label} model is downloaded on first use (${option.download}). Continue?`,
+      )
+    ) {
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Preparing background removal…');
+
+    const unlisten = await onBackgroundProgress((progress) => {
+      if (progress.kind === 'download') {
+        const percent = progress.total
+          ? ` ${Math.round((progress.downloaded / progress.total) * 100)}%`
+          : '';
+        setStatus(`Downloading ${progress.model} model…${percent}`);
+      } else {
+        setStatus('Removing background…');
+      }
+    });
+
+    try {
+      const imageData = await removeImageBackgroundFromDataUrl({
+        imageDataUrl: draft.imageData,
+        model: quality,
+        refine: quality !== 'u2netp',
+        allowDownload: true,
+      });
+      setDraft((current) => ({ ...current, imageData }));
+      setStatus(`${option.label} background removal done`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      unlisten();
       setBusy(false);
     }
   }
@@ -206,6 +263,34 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
                 : <span>No image selected</span>}
             </div>
             <p className="hint">Transparent PNG images work best in the 3D view.</p>
+
+            <div className="field">
+              <span>Background removal quality</span>
+              <div className="quality-toggle" role="group" aria-label="Background removal quality">
+                {QUALITY_OPTIONS.map((option) => (
+                  <button
+                    type="button"
+                    key={option.id}
+                    className={quality === option.id ? 'active' : ''}
+                    disabled={busy}
+                    onClick={() => setQuality(option.id)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="remove-background-button"
+              disabled={busy || !draft.imageData}
+              onClick={() => void handleRemoveBackground()}
+            >
+              Remove background
+            </button>
+            <p className="hint">
+              Fast is instant. Balanced and High download a larger model on first use and keep finer foliage.
+            </p>
 
             <div className="field-row">
               <label className="field">

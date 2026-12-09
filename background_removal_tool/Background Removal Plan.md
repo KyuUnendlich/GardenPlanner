@@ -89,7 +89,7 @@ Model sources (official, checksummed): `github.com/danielgatis/rembg/releases/do
 3. **Preprocess per model:**
    - `u2netp`: resize 320×320, RGB, ImageNet mean/std.
    - `isnet-general-use`: resize 1024×1024, mean 0.5, std 1.0.
-   - `birefnet-general-lite`: RTX-style normalize as documented by BiRefNet.
+   - `birefnet-general-lite`: ImageNet mean/std, sigmoid applied to the output logits.
 4. **Inference** → single-channel saliency mask.
 5. **Post-process mask:**
    - Min-max normalize.
@@ -159,7 +159,7 @@ async fn remove_background(
 3. **Pre/post-processing** — feather, choke, threshold, morphology, session caching. *(done)*
 4. **Tauri command + resource bundling** — `bundle.resources`, path resolution, invoke from UI. *(done)*
 5. **On-demand model download** — reqwest, SHA-256 verify, atomic write, progress events. *(done)*
-6. **High-quality models** — wire IS-Net and BiRefNet-lite pipelines + quality toggle in UI.
+6. **High-quality models** — wire IS-Net and BiRefNet-lite pipelines + quality toggle in UI. *(done)*
 7. **Alpha refinement** (optional)** — guided filter / closed-form matting for thin leaves.
 8. **Packaging & docs** — installer size check, README, license attributions.
 

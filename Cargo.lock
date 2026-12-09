@@ -1253,6 +1253,7 @@ dependencies = [
 name = "garden-planner"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bg-removal",
  "serde",
  "serde_json",
