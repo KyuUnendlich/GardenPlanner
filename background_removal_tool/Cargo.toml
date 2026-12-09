@@ -1,0 +1,23 @@
+[package]
+name = "bg-removal"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.92"
+description = "Offline background removal (cutout) tool driven by ONNX models"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "bg_removal"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bg-removal"
+path = "src/bin/bg-removal.rs"
+
+[dependencies]
+ort = "2.0.0-rc.15"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }

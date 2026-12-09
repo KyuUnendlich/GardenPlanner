@@ -1,0 +1,99 @@
+//! Model registry: identifiers, file names, input sizes and download locations.
+
+use std::path::{Path, PathBuf};
+
+/// The background-removal models this tool knows about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum ModelId {
+    /// `u2netp` — tiny (~4.7 MB), fast, bundled with the app.
+    #[default]
+    U2NetP,
+    /// `isnet-general-use` — ~178 MB, good edges, downloaded on demand.
+    IsNetGeneralUse,
+    /// `birefnet-general-lite` — ~214 MB, best for fine foliage, downloaded on demand.
+    BiRefNetGeneralLite,
+}
+
+/// Static metadata for a model.
+#[derive(Debug, Clone, Copy)]
+pub struct ModelSpec {
+    pub id: ModelId,
+    pub name: &'static str,
+    pub file_name: &'static str,
+    /// Square model input resolution, in pixels.
+    pub input_size: u32,
+    /// Whether the model ships inside the app bundle.
+    pub bundled: bool,
+    /// Where to fetch the model from if it is not bundled (plan step 5).
+    pub download_url: Option<&'static str>,
+    /// Expected SHA-256 of the ONNX file (populated in plan step 5).
+    pub sha256: Option<&'static str>,
+}
+
+impl ModelId {
+    /// All supported models in preference order (fastest first).
+    pub const ALL: [ModelId; 3] = [
+        ModelId::U2NetP,
+        ModelId::IsNetGeneralUse,
+        ModelId::BiRefNetGeneralLite,
+    ];
+
+    /// Look up the static metadata for this model.
+    pub fn spec(self) -> ModelSpec {
+        match self {
+            ModelId::U2NetP => ModelSpec {
+                id: self,
+                name: "U2-NetP",
+                file_name: "u2netp.onnx",
+                input_size: 320,
+                bundled: true,
+                download_url: Some(
+                    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+                ),
+                sha256: None,
+            },
+            ModelId::IsNetGeneralUse => ModelSpec {
+                id: self,
+                name: "IS-Net (general use)",
+                file_name: "isnet-general-use.onnx",
+                input_size: 1024,
+                bundled: false,
+                download_url: Some(
+                    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
+                ),
+                sha256: None,
+            },
+            ModelId::BiRefNetGeneralLite => ModelSpec {
+                id: self,
+                name: "BiRefNet (general lite)",
+                file_name: "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+                input_size: 1024,
+                bundled: false,
+                download_url: Some(
+                    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+                ),
+                sha256: None,
+            },
+        }
+    }
+
+    /// The ONNX file name for this model.
+    pub fn file_name(self) -> &'static str {
+        self.spec().file_name
+    }
+
+    /// Parse a user-facing model name. Accepts friendly aliases too.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "u2netp" | "u2net-p" | "fast" => Some(ModelId::U2NetP),
+            "isnet" | "isnet-general-use" | "balanced" => Some(ModelId::IsNetGeneralUse),
+            "birefnet" | "birefnet-general-lite" | "high" => Some(ModelId::BiRefNetGeneralLite),
+            _ => None,
+        }
+    }
+}
+
+/// Return the on-disk path a model is expected at inside `models_dir`.
+pub fn resolve_model_path(id: ModelId, models_dir: &Path) -> PathBuf {
+    models_dir.join(id.file_name())
+}

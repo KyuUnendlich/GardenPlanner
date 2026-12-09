@@ -33,19 +33,19 @@ Use a Cargo **workspace** so the tool is genuinely separate from GardenPlanner b
 
 ```
 GardenPlanner/
-├─ Cargo.toml                  # NEW: [workspace] members = ["src-tauri", "crates/bg-removal"]
-├─ crates/
-│  └─ bg-removal/
-│     ├─ Cargo.toml
-│     └─ src/
-│        ├─ lib.rs             # public API: remove_background(...)
-│        ├─ models.rs          # model registry, sizes, checksums, download
-│        ├─ preprocess.rs      # decode, resize, normalize
-│        ├─ infer.rs           # ort session, run model
-│        ├─ postprocess.rs     # mask cleanup, feather, alpha refine, composite
-│        └─ bin/bg-removal.rs  # CLI entry point
+├─ Cargo.toml                       # [workspace] members = ["src-tauri", "background_removal_tool"]
+├─ background_removal_tool/         # standalone, reusable cutout tool
+│  ├─ Cargo.toml
+│  ├─ Background Removal Plan.md
+│  └─ src/
+│     ├─ lib.rs                     # public API: remove_background(...)
+│     ├─ models.rs                  # model registry, sizes, checksums, download
+│     ├─ preprocess.rs              # decode, resize, normalize
+│     ├─ infer.rs                   # ort session, run model
+│     ├─ postprocess.rs             # mask cleanup, feather, alpha refine, composite
+│     └─ bin/bg-removal.rs          # CLI entry point
 └─ src-tauri/
-   ├─ Cargo.toml               # add: bg-removal = { path = "../crates/bg-removal" }
+   ├─ Cargo.toml                    # add: bg-removal = { path = "../background_removal_tool" }
    ├─ tauri.conf.json          # bundle u2netp.onnx as a resource
    └─ src/lib.rs               # expose #[tauri::command] remove_background
 ```
@@ -154,7 +154,7 @@ async fn remove_background(
 
 ## 10. Implementation Phases
 
-1. **Scaffold workspace + crate** — `crates/bg-removal`, CLI skeleton, `ort` + `image` deps.
+1. **Scaffold workspace + crate** — `background_removal_tool`, CLI skeleton, `ort` + `image` deps.
 2. **Bundled `u2netp` end-to-end** — decode → infer → mask → RGBA PNG via CLI.
 3. **Pre/post-processing** — feather, choke, threshold, morphology, session caching.
 4. **Tauri command + resource bundling** — `bundle.resources`, path resolution, invoke from UI.
@@ -174,7 +174,7 @@ async fn remove_background(
 
 ## 12. Packaging
 
-- `tauri.conf.json` → `bundle.resources`: `["../crates/bg-removal/models/u2netp.onnx"]`
+- `tauri.conf.json` → `bundle.resources`: `["../background_removal_tool/models/u2netp.onnx"]`
   (or copy into `src-tauri/resources/`).
 - Keep base installer small (~5 MB model). Highest-quality models stay off-installer.
 - Verify `ort` static/dynamic runtime linking per target (bundle ONNX Runtime dylib as needed).
