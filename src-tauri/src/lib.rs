@@ -1,4 +1,77 @@
+use std::path::PathBuf;
+
+use bg_removal::{BgRemoveOptions, ModelId};
+use tauri::path::BaseDirectory;
+use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
+
+fn app_models_dir(app: &tauri::AppHandle) -> PathBuf {
+    if let Ok(dir) = app.path().app_data_dir() {
+        return dir.join("models");
+    }
+    std::env::temp_dir().join("gardenplanner-models")
+}
+
+fn models_dir_for(app: &tauri::AppHandle, model: ModelId) -> PathBuf {
+    if model.spec().bundled {
+        if let Ok(dir) = app.path().resolve("models", BaseDirectory::Resource) {
+            return dir;
+        }
+    }
+    app_models_dir(app)
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoveBackgroundRequest {
+    input_path: String,
+    output_path: String,
+    model: Option<String>,
+    feather: Option<f32>,
+    refine: Option<bool>,
+    threshold: Option<f32>,
+    choke: Option<i32>,
+}
+
+#[derive(Debug, serde::Serialize)]
+struct RemoveBackgroundResult {
+    output_path: String,
+}
+
+#[tauri::command]
+async fn remove_background(
+    app: tauri::AppHandle,
+    request: RemoveBackgroundRequest,
+) -> Result<RemoveBackgroundResult, String> {
+    let model = match request.model.as_deref() {
+        None | Some("") => ModelId::default(),
+        Some(name) => ModelId::parse(name)
+            .ok_or_else(|| format!("unknown model '{name}' (choose u2netp, isnet or birefnet)"))?,
+    };
+
+    let defaults = BgRemoveOptions::default();
+    let opts = BgRemoveOptions {
+        model,
+        feather_px: request.feather.unwrap_or(defaults.feather_px),
+        refine_alpha: request.refine.unwrap_or(defaults.refine_alpha),
+        threshold: request.threshold,
+        matte_choke_px: request.choke.unwrap_or(defaults.matte_choke_px),
+    };
+
+    let models_dir = models_dir_for(&app, model);
+    let input = PathBuf::from(request.input_path);
+    let output = PathBuf::from(request.output_path);
+    let output_path = output.display().to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        bg_removal::remove_background(&input, &output, &opts, &models_dir)
+    })
+    .await
+    .map_err(|e| format!("background removal task failed: {e}"))?
+    .map_err(|e| e.to_string())?;
+
+    Ok(RemoveBackgroundResult { output_path })
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -60,6 +133,7 @@ pub fn run() {
                 .add_migrations("sqlite:garden-planner.db", migrations)
                 .build(),
         )
+        .invoke_handler(tauri::generate_handler![remove_background])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

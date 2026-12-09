@@ -154,10 +154,10 @@ async fn remove_background(
 
 ## 10. Implementation Phases
 
-1. **Scaffold workspace + crate** — `background_removal_tool`, CLI skeleton, `ort` + `image` deps.
-2. **Bundled `u2netp` end-to-end** — decode → infer → mask → RGBA PNG via CLI.
-3. **Pre/post-processing** — feather, choke, threshold, morphology, session caching.
-4. **Tauri command + resource bundling** — `bundle.resources`, path resolution, invoke from UI.
+1. **Scaffold workspace + crate** — `background_removal_tool`, CLI skeleton, `ort` + `image` deps. *(done)*
+2. **Bundled `u2netp` end-to-end** — decode → infer → mask → RGBA PNG via CLI. *(done)*
+3. **Pre/post-processing** — feather, choke, threshold, morphology, session caching. *(done)*
+4. **Tauri command + resource bundling** — `bundle.resources`, path resolution, invoke from UI. *(done)*
 5. **On-demand model download** — reqwest, SHA-256 verify, atomic write, progress events.
 6. **High-quality models** — wire IS-Net and BiRefNet-lite pipelines + quality toggle in UI.
 7. **Alpha refinement** (optional)** — guided filter / closed-form matting for thin leaves.
