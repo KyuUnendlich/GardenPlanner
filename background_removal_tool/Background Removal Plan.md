@@ -161,7 +161,7 @@ async fn remove_background(
 5. **On-demand model download** — reqwest, SHA-256 verify, atomic write, progress events. *(done)*
 6. **High-quality models** — wire IS-Net and BiRefNet-lite pipelines + quality toggle in UI. *(done)*
 7. **Alpha refinement** (optional)** — guided filter / closed-form matting for thin leaves. *(done: guided filter blended on edge band + foreground-color defringe)*
-8. **Packaging & docs** — installer size check, README, license attributions.
+8. **Packaging & docs** — installer size check, README, license attributions. *(done)*
 
 ## 11. Testing
 
