@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::Parser;
 
-use bg_removal::{remove_background, BgRemoveError, BgRemoveOptions, ModelId};
+use bg_removal::{
+    remove_background_with_progress, BgProgress, BgRemoveError, BgRemoveOptions, ModelId,
+};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -45,7 +47,7 @@ struct Cli {
     #[arg(long, default_value_t = 0)]
     choke: i32,
 
-    /// Allow fetching the model if it is missing (plan step 5).
+    /// Allow fetching the model over the network if it is missing.
     #[arg(long)]
     allow_download: bool,
 }
@@ -90,9 +92,40 @@ fn main() -> Result<()> {
         refine_alpha: cli.refine,
         threshold: cli.threshold,
         matte_choke_px: cli.choke,
+        allow_download: cli.allow_download,
     };
 
-    match remove_background(&cli.input, &cli.output, &opts, &models_dir) {
+    let mut showing_progress = false;
+    let mut on_progress = |progress: BgProgress| match progress {
+        BgProgress::Download {
+            downloaded, total, ..
+        } => {
+            if let Some(total) = total.filter(|total| *total > 0) {
+                let percent = downloaded.saturating_mul(100) / total;
+                eprint!("\rdownloading model… {percent:>3}%");
+                showing_progress = true;
+                if downloaded == total {
+                    eprintln!();
+                    showing_progress = false;
+                }
+            }
+        }
+        BgProgress::Inference => {
+            if showing_progress {
+                eprintln!();
+                showing_progress = false;
+            }
+            eprintln!("running model…");
+        }
+    };
+
+    match remove_background_with_progress(
+        &cli.input,
+        &cli.output,
+        &opts,
+        &models_dir,
+        &mut on_progress,
+    ) {
         Ok(()) => {
             println!("wrote {}", cli.output.display());
             Ok(())
@@ -100,15 +133,8 @@ fn main() -> Result<()> {
         Err(BgRemoveError::ModelMissing(path)) => {
             let spec = cli.model.spec();
             eprintln!("model not found at {path}");
-            match (cli.allow_download, spec.download_url) {
-                (true, Some(url)) => {
-                    eprintln!("model download is not implemented yet (plan step 5): {url}");
-                }
-                (_, Some(url)) => {
-                    eprintln!("place the model there, or re-run with --allow-download");
-                    eprintln!("  source: {url}");
-                }
-                _ => {}
+            if let Some(url) = spec.download_url {
+                eprintln!("re-run with --allow-download to fetch it from {url}");
             }
             std::process::exit(2);
         }

@@ -7,10 +7,13 @@ use std::path::{Path, PathBuf};
 pub enum ModelId {
     /// `u2netp` — tiny (~4.7 MB), fast, bundled with the app.
     #[default]
+    #[serde(rename = "u2netp")]
     U2NetP,
     /// `isnet-general-use` — ~178 MB, good edges, downloaded on demand.
+    #[serde(rename = "isnet")]
     IsNetGeneralUse,
     /// `birefnet-general-lite` — ~214 MB, best for fine foliage, downloaded on demand.
+    #[serde(rename = "birefnet")]
     BiRefNetGeneralLite,
 }
 
@@ -61,7 +64,7 @@ impl ModelId {
                 download_url: Some(
                     "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
                 ),
-                sha256: None,
+                sha256: Some("60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a"),
             },
             ModelId::BiRefNetGeneralLite => ModelSpec {
                 id: self,
@@ -72,7 +75,7 @@ impl ModelId {
                 download_url: Some(
                     "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
                 ),
-                sha256: None,
+                sha256: Some("5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"),
             },
         }
     }

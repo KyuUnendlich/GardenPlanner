@@ -4,6 +4,8 @@
 //! transparent background. Models run locally through ONNX Runtime — no network,
 //! Python or GPU required at runtime.
 
+mod download;
+
 pub mod infer;
 pub mod models;
 pub mod postprocess;
@@ -26,6 +28,8 @@ pub struct BgRemoveOptions {
     pub threshold: Option<f32>,
     /// Shrink the mask by this many pixels to remove fringe halos.
     pub matte_choke_px: i32,
+    /// Allow fetching a missing model over the network.
+    pub allow_download: bool,
 }
 
 impl Default for BgRemoveOptions {
@@ -36,6 +40,7 @@ impl Default for BgRemoveOptions {
             refine_alpha: false,
             threshold: None,
             matte_choke_px: 0,
+            allow_download: false,
         }
     }
 }
@@ -55,31 +60,59 @@ pub enum BgRemoveError {
     /// The output image could not be encoded or written.
     #[error("failed to write output: {0}")]
     Encode(String),
+    /// A model download failed.
+    #[error("failed to download model: {0}")]
+    Download(String),
+    /// A downloaded model failed checksum verification.
+    #[error("checksum mismatch for downloaded model: expected {expected}, got {actual}")]
+    Checksum { expected: String, actual: String },
     /// Underlying I/O failure.
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
 
+/// Progress reported while a cutout is produced.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum BgProgress {
+    /// A model file is being downloaded.
+    Download {
+        model: ModelId,
+        downloaded: u64,
+        total: Option<u64>,
+    },
+    /// The model is loaded and inference is running.
+    Inference,
+}
+
 /// Remove the background from `input`, writing an RGBA PNG cutout to `output`.
 ///
-/// `models_dir` is where non-bundled models live (and are downloaded to).
+/// `models_dir` is where downloadable models live. A missing model is fetched
+/// only when [`BgRemoveOptions::allow_download`] is set.
 pub fn remove_background(
     input: &Path,
     output: &Path,
     opts: &BgRemoveOptions,
     models_dir: &Path,
 ) -> Result<(), BgRemoveError> {
-    let model_path = models::locate_model(opts.model, models_dir).ok_or_else(|| {
-        BgRemoveError::ModelMissing(
-            models::resolve_model_path(opts.model, models_dir)
-                .display()
-                .to_string(),
-        )
-    })?;
+    remove_background_with_progress(input, output, opts, models_dir, &mut |_| {})
+}
+
+/// Like [`remove_background`], but reports download/inference progress.
+pub fn remove_background_with_progress(
+    input: &Path,
+    output: &Path,
+    opts: &BgRemoveOptions,
+    models_dir: &Path,
+    on_progress: &mut dyn FnMut(BgProgress),
+) -> Result<(), BgRemoveError> {
+    let model_path =
+        download::ensure_model(opts.model, models_dir, opts.allow_download, on_progress)?;
 
     let image = preprocess::load_rgb(input).map_err(|e| BgRemoveError::Decode(e.to_string()))?;
     let prepared = preprocess::prepare(&image, opts.model);
 
+    on_progress(BgProgress::Inference);
     let mask = infer::run(&model_path, opts.model, &prepared)
         .map_err(|e| BgRemoveError::Inference(e.to_string()))?;
 

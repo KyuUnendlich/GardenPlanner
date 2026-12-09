@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use bg_removal::{BgRemoveOptions, ModelId};
 use tauri::path::BaseDirectory;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 fn app_models_dir(app: &tauri::AppHandle) -> PathBuf {
@@ -31,6 +31,7 @@ struct RemoveBackgroundRequest {
     refine: Option<bool>,
     threshold: Option<f32>,
     choke: Option<i32>,
+    allow_download: Option<bool>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -56,6 +57,7 @@ async fn remove_background(
         refine_alpha: request.refine.unwrap_or(defaults.refine_alpha),
         threshold: request.threshold,
         matte_choke_px: request.choke.unwrap_or(defaults.matte_choke_px),
+        allow_download: request.allow_download.unwrap_or(defaults.allow_download),
     };
 
     let models_dir = models_dir_for(&app, model);
@@ -63,8 +65,17 @@ async fn remove_background(
     let output = PathBuf::from(request.output_path);
     let output_path = output.display().to_string();
 
+    let progress_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        bg_removal::remove_background(&input, &output, &opts, &models_dir)
+        bg_removal::remove_background_with_progress(
+            &input,
+            &output,
+            &opts,
+            &models_dir,
+            &mut |progress| {
+                let _ = progress_app.emit("bg-progress", progress);
+            },
+        )
     })
     .await
     .map_err(|e| format!("background removal task failed: {e}"))?

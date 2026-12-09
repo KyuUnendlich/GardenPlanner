@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type BackgroundModel = 'u2netp' | 'isnet' | 'birefnet';
 
@@ -10,10 +11,21 @@ export interface RemoveBackgroundOptions {
   refine?: boolean;
   threshold?: number;
   choke?: number;
+  allowDownload?: boolean;
 }
+
+export type BackgroundProgress =
+  | { kind: 'download'; model: BackgroundModel; downloaded: number; total: number | null }
+  | { kind: 'inference' };
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export function onBackgroundProgress(
+  handler: (progress: BackgroundProgress) => void,
+): Promise<UnlistenFn> {
+  return listen<BackgroundProgress>('bg-progress', (event) => handler(event.payload));
 }
 
 export async function removeImageBackground(options: RemoveBackgroundOptions): Promise<string> {
@@ -30,6 +42,7 @@ export async function removeImageBackground(options: RemoveBackgroundOptions): P
       refine: options.refine ?? null,
       threshold: options.threshold ?? null,
       choke: options.choke ?? null,
+      allowDownload: options.allowDownload ?? false,
     },
   });
 

@@ -74,7 +74,7 @@ Model sources (official, checksummed): `github.com/danielgatis/rembg/releases/do
 ## 5. Model Management
 
 - **Bundled:** `u2netp.onnx` included via Tauri `bundle.resources` and resolved with
-  `app.path().resolve("resources/u2netp.onnx", BaseDirectory::Resource)`.
+  `app.path().resolve("models/u2netp.onnx", BaseDirectory::Resource)`.
 - **On-demand:** `isnet-general-use` / `birefnet-general-lite` downloaded from the URL
   above into the app data dir (`app.path().app_data_dir()/models/`), with SHA-256
   verification and atomic write (`.part` → rename).
@@ -158,7 +158,7 @@ async fn remove_background(
 2. **Bundled `u2netp` end-to-end** — decode → infer → mask → RGBA PNG via CLI. *(done)*
 3. **Pre/post-processing** — feather, choke, threshold, morphology, session caching. *(done)*
 4. **Tauri command + resource bundling** — `bundle.resources`, path resolution, invoke from UI. *(done)*
-5. **On-demand model download** — reqwest, SHA-256 verify, atomic write, progress events.
+5. **On-demand model download** — reqwest, SHA-256 verify, atomic write, progress events. *(done)*
 6. **High-quality models** — wire IS-Net and BiRefNet-lite pipelines + quality toggle in UI.
 7. **Alpha refinement** (optional)** — guided filter / closed-form matting for thin leaves.
 8. **Packaging & docs** — installer size check, README, license attributions.
