@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use image::{imageops, DynamicImage, GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
+use image::{imageops, DynamicImage, GrayImage, Luma, RgbImage, Rgba, RgbaImage};
 
 use crate::infer::Mask;
 use crate::BgRemoveOptions;
@@ -31,9 +31,17 @@ pub fn refine_mask(mask: &Mask, image: &RgbImage, opts: &BgRemoveOptions) -> Vec
     alpha = morph(&alpha, w, h, 1, true);
 
     // Optional edge-aware refinement using the source image as a guide.
+    // Only the uncertain edge band is blended toward the guided result so solid
+    // foreground/background regions stay stable.
     if opts.refine_alpha {
         let guide = luma(image);
-        alpha = guided_filter(&guide, &alpha, w, h, 8, 1e-4);
+        let radius = ((out_w.max(out_h) as f32 / 192.0).round() as usize).clamp(6, 16);
+        let refined = guided_filter(&guide, &alpha, w, h, radius, 1e-4);
+        for (value, refined_value) in alpha.iter_mut().zip(refined) {
+            let confidence = ((*value - 0.5).abs() * 2.0).clamp(0.0, 1.0);
+            let edge_mix = 1.0 - confidence;
+            *value = (*value * (1.0 - edge_mix) + refined_value * edge_mix).clamp(0.0, 1.0);
+        }
     }
 
     // Feather the edge with a small box blur.
@@ -175,14 +183,73 @@ fn guided_filter(
 }
 
 /// Apply `alpha` as the alpha channel of `image`.
+///
+/// Semi-transparent edge pixels are color-decontaminated (defringed) so halos
+/// from the original background don't show up against new backdrops/billboards.
 pub fn composite(image: &RgbImage, alpha: &[u8]) -> RgbaImage {
     let (width, height) = image.dimensions();
+    let (w, h) = (width as usize, height as usize);
+    let alpha_f: Vec<f32> = alpha.iter().map(|&v| v as f32 / 255.0).collect();
+    let (fr, fg, fb) = defringe_colors(image, &alpha_f, w, h);
+
     let mut out = RgbaImage::new(width, height);
-    for (index, (x, y, Rgb([r, g, b]))) in image.enumerate_pixels().enumerate() {
+    for (index, (x, y, pixel)) in image.enumerate_pixels().enumerate() {
         let a = alpha.get(index).copied().unwrap_or(255);
-        out.put_pixel(x, y, Rgba([*r, *g, *b, a]));
+        let (r, g, b) = if a == 0 || a == 255 {
+            (pixel[0], pixel[1], pixel[2])
+        } else {
+            (fr[index], fg[index], fb[index])
+        };
+        out.put_pixel(x, y, Rgba([r, g, b, a]));
     }
     out
+}
+
+fn defringe_colors(
+    image: &RgbImage,
+    alpha: &[f32],
+    width: usize,
+    height: usize,
+) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let len = width * height;
+    let mut premul_r = vec![0f32; len];
+    let mut premul_g = vec![0f32; len];
+    let mut premul_b = vec![0f32; len];
+    let mut weight = vec![0f32; len];
+
+    for (index, pixel) in image.pixels().enumerate() {
+        let a = alpha[index];
+        if a > 0.0 {
+            premul_r[index] = pixel[0] as f32 * a;
+            premul_g[index] = pixel[1] as f32 * a;
+            premul_b[index] = pixel[2] as f32 * a;
+            weight[index] = a;
+        }
+    }
+
+    let radius = 6;
+    let premul_r = box_filter(&premul_r, width, height, radius);
+    let premul_g = box_filter(&premul_g, width, height, radius);
+    let premul_b = box_filter(&premul_b, width, height, radius);
+    let weight = box_filter(&weight, width, height, radius);
+
+    let mut out_r = vec![0u8; len];
+    let mut out_g = vec![0u8; len];
+    let mut out_b = vec![0u8; len];
+    for i in 0..len {
+        if weight[i] > 1e-6 {
+            out_r[i] = (premul_r[i] / weight[i]).clamp(0.0, 255.0).round() as u8;
+            out_g[i] = (premul_g[i] / weight[i]).clamp(0.0, 255.0).round() as u8;
+            out_b[i] = (premul_b[i] / weight[i]).clamp(0.0, 255.0).round() as u8;
+        } else {
+            let pixel = image.get_pixel((i % width) as u32, (i / width) as u32);
+            out_r[i] = pixel[0];
+            out_g[i] = pixel[1];
+            out_b[i] = pixel[2];
+        }
+    }
+
+    (out_r, out_g, out_b)
 }
 
 /// Write an RGBA image to disk (format inferred from the file extension).
@@ -190,4 +257,62 @@ pub fn save_rgba(image: &RgbaImage, output: &Path) -> Result<()> {
     DynamicImage::ImageRgba8(image.clone())
         .save(output)
         .with_context(|| format!("failed to save {}", output.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ModelId;
+
+    #[test]
+    fn composite_defringes_transparent_edges() {
+        let mut image = RgbImage::new(3, 1);
+        image.put_pixel(0, 0, image::Rgb([255, 0, 0]));
+        image.put_pixel(1, 0, image::Rgb([0, 255, 0])); // green background bleed
+        image.put_pixel(2, 0, image::Rgb([0, 0, 255]));
+
+        let alpha = vec![255, 128, 0];
+        let out = composite(&image, &alpha);
+
+        assert_eq!(out.get_pixel(0, 0).0, [255, 0, 0, 255]);
+        assert_eq!(out.get_pixel(2, 0).0, [0, 0, 255, 0]);
+        // Edge pixel should be pulled toward nearby opaque foreground, not pure green.
+        let edge = out.get_pixel(1, 0).0;
+        assert!(edge[0] > edge[1]);
+        assert_eq!(edge[3], 128);
+    }
+
+    #[test]
+    fn refine_mask_keeps_confident_regions() {
+        let mut image = RgbImage::new(32, 32);
+        for y in 0..32 {
+            for x in 0..32 {
+                let color = if x < 16 { [200, 40, 40] } else { [240, 240, 240] };
+                image.put_pixel(x, y, image::Rgb(color));
+            }
+        }
+        let mut data = vec![0.0f32; 32 * 32];
+        for y in 0..32 {
+            for x in 0..16 {
+                data[y * 32 + x] = 1.0;
+            }
+        }
+        let mask = Mask {
+            width: 32,
+            height: 32,
+            data,
+        };
+        let opts = BgRemoveOptions {
+            model: ModelId::U2NetP,
+            feather_px: 0.0,
+            refine_alpha: true,
+            threshold: None,
+            matte_choke_px: 0,
+            allow_download: false,
+        };
+
+        let alpha = refine_mask(&mask, &image, &opts);
+        assert!(alpha[32 * 8 + 4] > 240);
+        assert!(alpha[32 * 8 + 27] < 15);
+    }
 }

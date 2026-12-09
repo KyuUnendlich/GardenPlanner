@@ -160,7 +160,7 @@ async fn remove_background(
 4. **Tauri command + resource bundling** — `bundle.resources`, path resolution, invoke from UI. *(done)*
 5. **On-demand model download** — reqwest, SHA-256 verify, atomic write, progress events. *(done)*
 6. **High-quality models** — wire IS-Net and BiRefNet-lite pipelines + quality toggle in UI. *(done)*
-7. **Alpha refinement** (optional)** — guided filter / closed-form matting for thin leaves.
+7. **Alpha refinement** (optional)** — guided filter / closed-form matting for thin leaves. *(done: guided filter blended on edge band + foreground-color defringe)*
 8. **Packaging & docs** — installer size check, README, license attributions.
 
 ## 11. Testing
