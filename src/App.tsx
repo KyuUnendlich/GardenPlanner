@@ -110,7 +110,7 @@ export default function App() {
       setSelectedZoneId(null);
       setSelectedPlantId(null);
       setLastOpenedPlanId(planId);
-      setStatus(`Loaded “${loaded.name}”`);
+      setStatus('');
     } catch (error) {
       setStatus(`Load failed: ${describeError(error)}`);
     } finally {

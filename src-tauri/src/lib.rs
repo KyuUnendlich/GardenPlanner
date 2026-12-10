@@ -127,6 +127,18 @@ struct RemoveBackgroundDataUrlResult {
 }
 
 #[tauri::command]
+fn background_model_available(app: tauri::AppHandle, model: Option<String>) -> Result<bool, String> {
+    let model = match model.as_deref() {
+        None | Some("") => ModelId::default(),
+        Some(name) => ModelId::parse(name).ok_or_else(|| {
+            format!("unknown model '{name}' (choose u2netp, isnet, birefnet or birefnet-general)")
+        })?,
+    };
+    let models_dir = models_dir_for(&app, model);
+    Ok(bg_removal::models::locate_model(model, &models_dir).is_some())
+}
+
+#[tauri::command]
 async fn remove_background_data_url(
     app: tauri::AppHandle,
     request: RemoveBackgroundDataUrlRequest,
@@ -290,7 +302,8 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             remove_background,
-            remove_background_data_url
+            remove_background_data_url,
+            background_model_available
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

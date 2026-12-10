@@ -66,6 +66,13 @@ export async function removeImageBackground(options: RemoveBackgroundOptions): P
   return result.output_path;
 }
 
+export async function isBackgroundModelAvailable(model: BackgroundModel): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>('background_model_available', { model });
+}
+
 export async function removeImageBackgroundFromDataUrl(
   options: RemoveBackgroundDataUrlOptions,
 ): Promise<string> {

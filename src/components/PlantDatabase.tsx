@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Leaf, Trash, X } from 'lucide-react';
 import { halfMonthCount, halfMonthLabel } from '../lib/bloom';
-import { onBackgroundProgress, removeImageBackgroundFromDataUrl } from '../lib/backgroundRemoval';
+import {
+  isBackgroundModelAvailable,
+  onBackgroundProgress,
+  removeImageBackgroundFromDataUrl,
+} from '../lib/backgroundRemoval';
 import type { BackgroundModel } from '../lib/backgroundRemoval';
 import { createId } from '../lib/id';
 import { preparePlantImage } from '../lib/plantImage';
@@ -107,9 +111,11 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
     }
 
     const option = QUALITY_OPTIONS.find((entry) => entry.id === quality) ?? QUALITY_OPTIONS[0];
+    const needsDownload =
+      Boolean(option.download) && !(await isBackgroundModelAvailable(option.id));
 
     if (
-      option.download &&
+      needsDownload &&
       !window.confirm(
         `The ${option.label} model is downloaded on first use (${option.download}). Continue?`,
       )
@@ -249,7 +255,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
             </label>
 
             <label className="field">
-              <span>Image (required)</span>
+              <span>Image</span>
               <input
                 type="file"
                 accept="image/*"
