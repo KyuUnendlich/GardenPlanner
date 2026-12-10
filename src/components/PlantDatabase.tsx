@@ -27,6 +27,7 @@ function emptyDraft(): PlantSpecies {
     name: '',
     color: '#6fae5a',
     imageData: '',
+    originalImageData: '',
     bloomHalfMonths: [],
     radiusCm: 40,
     heightCm: 60,
@@ -95,7 +96,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
 
     try {
       const imageData = await preparePlantImage(file);
-      setDraft((current) => ({ ...current, imageData }));
+      setDraft((current) => ({ ...current, imageData, originalImageData: imageData }));
       setStatus('Image ready');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
@@ -105,7 +106,8 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
   }
 
   async function handleRemoveBackground() {
-    if (!draft.imageData) {
+    const sourceImageData = draft.originalImageData || draft.imageData;
+    if (!sourceImageData) {
       setStatus('Choose an image first');
       return;
     }
@@ -139,7 +141,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
 
     try {
       const imageData = await removeImageBackgroundFromDataUrl({
-        imageDataUrl: draft.imageData,
+        imageDataUrl: sourceImageData,
         model: quality,
         refine: quality !== 'u2netp',
         allowDownload: true,

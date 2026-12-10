@@ -8,6 +8,7 @@ type SpeciesRow = {
   name: string;
   color: string;
   imageData: string | null;
+  originalImageData: string | null;
   bloomHalfMonths: string;
   radiusCm: number;
   heightCm: number;
@@ -29,6 +30,7 @@ function normalizeSpecies(species: PlantSpecies): PlantSpecies {
     name: species.name,
     color: species.color || '#6fae5a',
     imageData: species.imageData || '',
+    originalImageData: species.originalImageData || species.imageData || '',
     bloomHalfMonths,
     radiusCm: finiteOr(species.radiusCm, 10),
     heightCm: finiteOr(species.heightCm, 10),
@@ -68,6 +70,7 @@ function parseSpeciesRow(row: SpeciesRow): PlantSpecies {
     name: row.name,
     color: row.color,
     imageData: row.imageData ?? '',
+    originalImageData: row.originalImageData ?? '',
     bloomHalfMonths: JSON.parse(row.bloomHalfMonths) as number[],
     radiusCm: Number(row.radiusCm),
     heightCm: Number(row.heightCm),
@@ -83,6 +86,7 @@ export async function listSpecies(): Promise<PlantSpecies[]> {
 
   const rows = await db.select<SpeciesRow[]>(
     `SELECT id, name, color, image_data AS imageData,
+            original_image_data AS originalImageData,
             bloom_half_months AS bloomHalfMonths,
             radius_cm AS radiusCm,
             height_cm AS heightCm
@@ -104,12 +108,13 @@ export async function saveSpecies(species: PlantSpecies): Promise<void> {
   }
 
   await db.execute(
-    `INSERT INTO plants (id, name, color, image_data, bloom_half_months, radius_cm, height_cm)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO plants (id, name, color, image_data, original_image_data, bloom_half_months, radius_cm, height_cm)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        color = excluded.color,
        image_data = excluded.image_data,
+       original_image_data = excluded.original_image_data,
        bloom_half_months = excluded.bloom_half_months,
        radius_cm = excluded.radius_cm,
        height_cm = excluded.height_cm`,
@@ -118,6 +123,7 @@ export async function saveSpecies(species: PlantSpecies): Promise<void> {
       normalized.name,
       normalized.color,
       normalized.imageData,
+      normalized.originalImageData,
       JSON.stringify(normalized.bloomHalfMonths),
       normalized.radiusCm,
       normalized.heightCm,

@@ -23,6 +23,7 @@ export type PlantSpecies = {
   name: string;
   color: string;
   imageData: string;
+  originalImageData: string;
   bloomHalfMonths: number[];
   radiusCm: number;
   heightCm: number;
