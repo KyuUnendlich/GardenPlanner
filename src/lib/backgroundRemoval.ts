@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
-export type BackgroundModel = 'u2netp' | 'isnet' | 'birefnet';
+export type BackgroundModel = 'u2netp' | 'isnet' | 'birefnet' | 'birefnet-general';
 
 export interface BackgroundSettings {
   model?: BackgroundModel;

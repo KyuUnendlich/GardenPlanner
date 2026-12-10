@@ -91,8 +91,9 @@ fn build_options(
 ) -> Result<(ModelId, BgRemoveOptions), String> {
     let model = match model {
         None | Some("") => ModelId::default(),
-        Some(name) => ModelId::parse(name)
-            .ok_or_else(|| format!("unknown model '{name}' (choose u2netp, isnet or birefnet)"))?,
+        Some(name) => ModelId::parse(name).ok_or_else(|| {
+            format!("unknown model '{name}' (choose u2netp, isnet, birefnet or birefnet-general)")
+        })?,
     };
 
     let defaults = BgRemoveOptions::default();

@@ -79,30 +79,45 @@ fn luma(image: &RgbImage) -> Vec<f32> {
 }
 
 /// Min/max filter (erode/dilate) with a square structuring element.
+/// Implemented as two 1D passes (separable), so cost is O(W*H*r) instead of O(W*H*r^2).
 #[allow(clippy::needless_range_loop)]
 fn morph(src: &[f32], width: usize, height: usize, radius: usize, erode: bool) -> Vec<f32> {
-    let r = radius as i64;
-    let (w, h) = (width as i64, height as i64);
-    let mut out = vec![0f32; src.len()];
+    if radius == 0 {
+        return src.to_vec();
+    }
+
+    let r = radius as isize;
+    let (w, h) = (width as isize, height as isize);
+    let mut horizontal = vec![0f32; src.len()];
 
     for y in 0..h {
         for x in 0..w {
             let mut value = if erode { 1.0f32 } else { 0.0f32 };
+            for dx in -r..=r {
+                let nx = x + dx;
+                let sample = if nx < 0 || nx >= w {
+                    0.0
+                } else {
+                    src[(y * w + nx) as usize]
+                };
+                value = if erode { value.min(sample) } else { value.max(sample) };
+            }
+            horizontal[(y * w + x) as usize] = value;
+        }
+    }
+
+    let mut out = vec![0f32; src.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let mut value = if erode { 1.0f32 } else { 0.0f32 };
             for dy in -r..=r {
-                for dx in -r..=r {
-                    let nx = x + dx;
-                    let ny = y + dy;
-                    let sample = if nx < 0 || ny < 0 || nx >= w || ny >= h {
-                        0.0
-                    } else {
-                        src[(ny * w + nx) as usize]
-                    };
-                    value = if erode {
-                        value.min(sample)
-                    } else {
-                        value.max(sample)
-                    };
-                }
+                let ny = y + dy;
+                let sample = if ny < 0 || ny >= h {
+                    0.0
+                } else {
+                    horizontal[(ny * w + x) as usize]
+                };
+                value = if erode { value.min(sample) } else { value.max(sample) };
             }
             out[(y * w + x) as usize] = value;
         }

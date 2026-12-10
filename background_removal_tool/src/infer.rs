@@ -107,7 +107,7 @@ fn run_mask(session: &mut Session, model: ModelId, input: &PreparedInput) -> Res
     }
 
     let activated;
-    let values: &[f32] = if model == ModelId::BiRefNetGeneralLite {
+    let values: &[f32] = if matches!(model, ModelId::BiRefNetGeneralLite | ModelId::BiRefNetGeneral) {
         activated = raw.iter().map(|&value| sigmoid(value)).collect::<Vec<_>>();
         &activated
     } else {

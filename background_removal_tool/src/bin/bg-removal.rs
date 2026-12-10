@@ -23,7 +23,7 @@ struct Cli {
     #[arg(short, long)]
     output: PathBuf,
 
-    /// Model to use: u2netp (fast), isnet (balanced) or birefnet (high quality).
+    /// Model to use: u2netp (fast), isnet (balanced), birefnet (high), birefnet-general (max, ~1GB).
     #[arg(short, long, default_value = "u2netp", value_parser = parse_model)]
     model: ModelId,
 
@@ -53,8 +53,9 @@ struct Cli {
 }
 
 fn parse_model(value: &str) -> Result<ModelId, String> {
-    ModelId::parse(value)
-        .ok_or_else(|| format!("unknown model '{value}' (choose: u2netp, isnet, birefnet)"))
+    ModelId::parse(value).ok_or_else(|| {
+        format!("unknown model '{value}' (choose: u2netp, isnet, birefnet, birefnet-general)")
+    })
 }
 
 fn default_models_dir() -> PathBuf {

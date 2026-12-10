@@ -15,6 +15,9 @@ pub enum ModelId {
     /// `birefnet-general-lite` — ~214 MB, best for fine foliage, downloaded on demand.
     #[serde(rename = "birefnet")]
     BiRefNetGeneralLite,
+    /// `birefnet-general` - ~973 MB, highest quality, downloaded on demand.
+    #[serde(rename = "birefnet-general")]
+    BiRefNetGeneral,
 }
 
 /// Static metadata for a model.
@@ -35,10 +38,11 @@ pub struct ModelSpec {
 
 impl ModelId {
     /// All supported models in preference order (fastest first).
-    pub const ALL: [ModelId; 3] = [
+    pub const ALL: [ModelId; 4] = [
         ModelId::U2NetP,
         ModelId::IsNetGeneralUse,
         ModelId::BiRefNetGeneralLite,
+        ModelId::BiRefNetGeneral,
     ];
 
     /// Look up the static metadata for this model.
@@ -77,6 +81,17 @@ impl ModelId {
                 ),
                 sha256: Some("5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"),
             },
+            ModelId::BiRefNetGeneral => ModelSpec {
+                id: self,
+                name: "BiRefNet (general)",
+                file_name: "BiRefNet-general-epoch_244.onnx",
+                input_size: 1024,
+                bundled: false,
+                download_url: Some(
+                    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-epoch_244.onnx",
+                ),
+                sha256: Some("58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c"),
+            },
         }
     }
 
@@ -91,6 +106,7 @@ impl ModelId {
             "u2netp" | "u2net-p" | "fast" => Some(ModelId::U2NetP),
             "isnet" | "isnet-general-use" | "balanced" => Some(ModelId::IsNetGeneralUse),
             "birefnet" | "birefnet-general-lite" | "high" => Some(ModelId::BiRefNetGeneralLite),
+            "birefnet-general" | "birefnet-full" | "max" => Some(ModelId::BiRefNetGeneral),
             _ => None,
         }
     }

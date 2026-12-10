@@ -14,6 +14,7 @@ const QUALITY_OPTIONS: { id: BackgroundModel; label: string; download: string }[
   { id: 'u2netp', label: 'Fast', download: '' },
   { id: 'isnet', label: 'Balanced', download: '~178 MB' },
   { id: 'birefnet', label: 'High', download: '~214 MB' },
+  { id: 'birefnet-general', label: 'Max', download: '~973 MB' },
 ];
 
 function emptyDraft(): PlantSpecies {
@@ -289,7 +290,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
               Remove background
             </button>
             <p className="hint">
-              Fast is instant. Balanced and High download a larger model on first use and keep finer foliage.
+              Fast is instant. Balanced/High/Max download a larger model on first use; Max is best for fine spines but slow (~1 GB).
             </p>
 
             <div className="field-row">
