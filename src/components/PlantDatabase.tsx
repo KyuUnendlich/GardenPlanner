@@ -7,6 +7,7 @@ import {
   onBackgroundProgress,
   removeImageBackgroundFromDataUrl,
 } from '../lib/backgroundRemoval';
+import ManualCutoutEditor from './ManualCutoutEditor';
 import type { BackgroundModel } from '../lib/backgroundRemoval';
 import { createId } from '../lib/id';
 import { preparePlantImage } from '../lib/plantImage';
@@ -14,8 +15,8 @@ import { deleteSpecies, saveSpecies } from '../lib/plantRepository';
 import { usePlantStore } from '../store/usePlantStore';
 import type { PlantSpecies } from '../types/garden';
 
-const QUALITY_OPTIONS: { id: BackgroundModel; label: string; download: string }[] = [
-  { id: 'u2netp', label: 'Fast', download: '' },
+const QUALITY_OPTIONS: { id: BackgroundModel | 'manual'; label: string; download: string }[] = [
+  { id: 'manual', label: 'Manual', download: '' },
   { id: 'isnet', label: 'Balanced', download: '~178 MB' },
   { id: 'birefnet', label: 'High', download: '~214 MB' },
   { id: 'birefnet-general', label: 'Max', download: '~973 MB' },
@@ -54,7 +55,8 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
   const [draft, setDraft] = useState<PlantSpecies>(emptyDraft);
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
-  const [quality, setQuality] = useState<BackgroundModel>('u2netp');
+  const [quality, setQuality] = useState<BackgroundModel | 'manual'>('manual');
+  const [showManualCutout, setShowManualCutout] = useState(false);
 
   useEffect(() => {
     void refreshSpecies();
@@ -62,14 +64,14 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !showManualCutout) {
         onClose();
       }
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, showManualCutout]);
 
   async function refreshSpecies() {
     await loadSpecies();
@@ -112,9 +114,17 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
       return;
     }
 
+    if (quality === 'manual') {
+      setShowManualCutout(true);
+      setStatus('Manual cutout: draw a line around the area to keep or remove.');
+      return;
+    }
+
     const option = QUALITY_OPTIONS.find((entry) => entry.id === quality) ?? QUALITY_OPTIONS[0];
     const needsDownload =
-      Boolean(option.download) && !(await isBackgroundModelAvailable(option.id));
+      option.id !== 'manual' &&
+      option.download !== '' &&
+      !(await isBackgroundModelAvailable(option.id));
 
     if (
       needsDownload &&
@@ -295,10 +305,10 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
               disabled={busy || !draft.imageData}
               onClick={() => void handleRemoveBackground()}
             >
-              Remove background
+              {quality === 'manual' ? 'Open manual cutout' : 'Remove background'}
             </button>
             <p className="hint">
-              Fast is instant. Balanced/High/Max download a larger model on first use; Max is best for fine spines but slow (~1 GB).
+              Manual lets you draw a cut line. Balanced/High/Max use AI and download a model on first use (Max is best for fine spines but slow, ~1 GB).
             </p>
 
             <div className="field-row">
@@ -419,6 +429,19 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
           </div>
         </div>
       </section>
+      {showManualCutout && (draft.originalImageData || draft.imageData) ? (
+        <ManualCutoutEditor
+          imageDataUrl={draft.originalImageData || draft.imageData}
+          onApply={(imageData) => {
+            setDraft((current) => ({ ...current, imageData }));
+            setStatus('Manual cutout applied');
+          }}
+          onClose={() => {
+            setShowManualCutout(false);
+            setStatus('Manual cutout finished');
+          }}
+        />
+      ) : null}
     </div>
   );
 }

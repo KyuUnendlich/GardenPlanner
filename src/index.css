@@ -824,3 +824,87 @@ button:disabled {
   border-color: #e0bbb6;
   color: #9d3d35;
 }
+
+.manual-cutout-backdrop {
+  z-index: 30;
+}
+
+.manual-cutout {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 94vw);
+  max-height: 104vh;
+  overflow: hidden;
+  border: 1px solid #17301d;
+  border-radius: 12px;
+  background: #f8faf5;
+  box-shadow: 0 24px 60px rgba(12, 28, 16, 0.35);
+}
+
+.manual-cutout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  min-height: 0;
+}
+
+.manual-cutout-status {
+  margin: 0;
+  font-size: 12px;
+  color: #425044;
+}
+
+.manual-cutout-canvas-wrap {
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 28px 16px;
+  border: 1px solid #c8d3c5;
+  border-radius: 8px;
+  background:
+    linear-gradient(45deg, #e7ece3 25%, transparent 25%),
+    linear-gradient(-45deg, #e7ece3 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e7ece3 75%),
+    linear-gradient(-45deg, transparent 75%, #e7ece3 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+.manual-cutout-canvas {
+  display: block;
+  cursor: crosshair;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.manual-cutout-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.manual-cutout-actions button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #b9c6b8;
+  border-radius: 6px;
+  background: #fff;
+  color: #334136;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.manual-cutout-actions .primary-button {
+  border-color: #2f6b3c;
+  background: #2f6b3c;
+  color: #fff;
+}
+
+.manual-cutout-actions .primary-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
