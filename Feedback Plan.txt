@@ -1,0 +1,151 @@
+﻿# Feedback Plan
+
+## 1. "Width/height" -> "Length/width"
+- Decide canonical naming: use `lengthCm` (X) and `widthCm` (Y) in UI; keep internal/storage field names stable if possible to avoid migration risk (`widthCm`/`heightCm` currently map to plan dimensions).
+- Update UI labels in plan creation/properties/sidebar (`PlanSidebar`, any plan setup form) to "Length (cm)" / "Width (cm)".
+- Update type names/comments in `src/types/garden.ts` and any user-facing text/export labels.
+- If renaming fields in code, add a migration/compat layer in `planRepository.ts` so old saved plans still load.
+- Verify 2D canvas, 3D view, and templates use the renamed semantics consistently.
+
+## 2. Pan/zoom while drawing zones
+- In `src/components/PlanCanvas.tsx`, review mouse handlers: allow middle-mouse drag panning even when `draft` drawing is active.
+- Do not let MMB start/finish a polygon/zone point; only change viewport offset.
+- Allow wheel zoom during drawing; keep the draft preview point updated after zoom/pan (recompute cursor world point from pointer).
+- Ensure right/left click behavior remains unchanged for drawing.
+
+## 3. Show edge length + angle while drawing
+- In `PlanCanvas.tsx`, when drawing (rectangle/polygon/spline segment), compute distance from last anchor to current cursor in cm (`Math.hypot`).
+- Compute angle relative to plan X axis (or previous segment) with `Math.atan2`; display degrees in a small Konva `Label`/`Text` near the active segment.
+- For rectangles, show current side lengths; for polygons, show current segment length and angle; optionally show cumulative perimeter.
+- Add small formatting helper (cm/m, rounded degrees) and keep labels readable at different zoom levels.
+
+## 4. "New zone" + selected zone duplicate
+- In sidebar zone inspector (`PlanSidebar.tsx`), render either "New zone" controls or "Selected zone" controls, not both.
+- Rule: selected zone exists -> show selected zone panel; otherwise show new-zone/default drawing settings.
+- Keep type selector shared only where it makes sense (default type vs selected zone type).
+
+## 5. Undo/redo buttons
+- `useGardenStore` already exposes `undo`/`redo`; add toolbar buttons in `Toolbar.tsx` (icons + disabled when no history).
+- Add keyboard shortcuts in `App.tsx` or a global handler: Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo; ignore when input/textarea/contenteditable focused.
+- Ensure history is pushed for zone/plant add/move/resize/delete/combine actions.
+
+## 6. Select/move objects as group
+- Extend editor state (`useEditorStore`) from single selected ID to multi-select IDs (plants/zones separately or unified selection model).
+- Support Shift-click to add/remove from selection and marquee drag selection on canvas.
+- When dragging one selected object, move all selected objects by same delta; snap/clamp as a group.
+- Sidebar shows "N objects selected" summary with limited bulk actions (delete, type change for zones, align optional later).
+
+## 7. Blender-style info box (bottom-left)
+- Add small overlay in `PlanCanvas.tsx`/canvas container showing live operation values.
+- Show context-sensitive fields: while drawing segment: length/angle; while moving: delta X/Y; while resizing: new size/radius/diameter; idle: selected object coords/size.
+- Style as compact, semi-transparent, non-interactive (`pointer-events: none`).
+
+## 8. Combine two zones
+- Add a "Combine zones" action when exactly 2 zones are selected (and compatible).
+- Start with same-type zones only; validate both are simple polygons.
+- Implement geometry union (prefer a small polygon-clipping dependency, e.g. martinez/polygon-clipping, or a constrained local implementation). Handle holes/invalid results gracefully.
+- Create one merged zone, remove originals, push history, select merged zone.
+- If union is ambiguous (disjoint shapes), show error or create multipolygon support only if data model is extended.
+
+## 9. New zone uses last fully created zone type
+- Store `lastZoneKind` in `useEditorStore` or `useGardenStore` UI settings.
+- When a zone drawing is completed, set `lastZoneKind = createdZone.kind`.
+- Initialize new drawing tool/type picker from `lastZoneKind` instead of hardcoded default.
+
+## 10. Zone type priority (2D/3D visibility)
+- Define explicit render priority map by `ZoneKind` (e.g. grass lowest, paved/path/flowerbed above, water/top as decided).
+- Sort zones by priority before 2D rendering in `PlanCanvas.tsx`.
+- In `Plan3DView.tsx`, apply same order and give tiny Y offsets or `renderOrder` by priority to avoid z-fighting.
+
+## 11. Fix 3D plane clipping/z-fighting
+- Use priority-based Y epsilon (small, e.g. 0.002m increments) per zone layer.
+- Also set material `polygonOffset`, `polygonOffsetFactor`, `polygonOffsetUnits` for coplanar meshes.
+- Test zones sharing same boundary/overlapping areas in both overhead and walkthrough camera.
+
+## 12. CSV import
+- Blocked on example CSV format from user (columns/encoding/units).
+- Plan: add import button, parse CSV in frontend (`PapaParse` or simple parser), map columns to plant species/instances, preview rows + validation errors, then commit.
+- Required decisions once example arrives: delimiter, column names, coordinate units, species matching/creation, duplicate handling.
+
+## 13. Manual cutout: allow more cuts starting inside image
+- In `ManualCutoutEditor.tsx`, remove the "must start outside image" restriction for subsequent cuts.
+- Allow first point inside image; when user clicks outside later, project to edge and finish if a valid cut crosses/starts appropriately.
+- Define behavior for fully-inside closed polygon cut (optional): click first point to close, then select inside/outside. Keep edge-to-edge flow working.
+- After each applied cut, reset points but keep working image open (already done).
+
+## 14. Plant dictionary height shows leading 0
+- In `PlantDatabase.tsx`, change numeric draft state to allow empty string while editing (`heightCm: number | ''` same for radius).
+- On change, keep raw input string; convert to number only on blur/save/submit.
+- Validate on save (required, min/max) and show friendly error instead of forcing `0`.
+
+## 15. Rename "Toggle grid" -> "Toggle visibility of grid"
+- Update label in `Toolbar.tsx` and any tooltip/aria-label/title.
+- Keep icon/behavior unchanged.
+
+## 16. Color concept / button styling
+- In `src/index.css` (and component classes), soften palette (less saturated/dark greens, lighter surfaces).
+- Make Save button less dark/heavy; use calmer accent color.
+- Change checkmark controls: remove filled background box style; render checkmark/icon with colored stroke/fill only.
+- Audit hover/active/disabled contrast after palette change.
+
+## 17. Toggle button backgrounds clarity
+- Update toggle button styles (`.active`, hover, focus-visible) to have clearer on/off states (border, subtle fill, icon/color change).
+- Ensure state is visible without relying only on slight background tint.
+- Apply consistently to grid/3D/view toggles.
+
+## 18. 3D controls improvements
+- In `Plan3DView.tsx`, add Arrow key movement alongside WASD.
+- Add mouse wheel zoom/dolly (clamped min/max distance/height).
+- Add vertical movement in fixed steps (40/80/120/160 cm) with H/J (or configurable) up/down; clamp to bounds.
+- Persist last camera position/target in editor store (or local storage) and restore when re-entering 3D.
+
+## 19. Show diameter instead of radius
+- Replace user-facing "Radius" labels with "Diameter" in plant DB, sidebars, tooltips.
+- Display value as `radiusCm * 2`; when editing, convert input diameter back to stored radius.
+- Keep internal data model as `radiusCm` initially to avoid migration; only change schema if needed later.
+- Update any 2D/3D size text to diameter wording.
+
+## 20. Separate plant create/edit window from dictionary
+- Refactor `PlantDatabase.tsx` into list view + separate modal/drawer for Add/Edit plant form.
+- Keep dictionary as browse/select/place/delete table; open editor window for new/edit.
+- Reuse existing save/delete logic and image/cutout flow inside the new editor component.
+
+## 21. Global plant size change prompt for placed plants
+- When saving species size changes (diameter/height), detect delta vs previous values.
+- If species is used by placed instances, prompt: "Update already placed plants too?".
+- If accepted, batch-update matching `plan.plants` instances (and optionally keep custom-sized instances unchanged; decide rule and state in prompt).
+
+## 22. Local plant size input should be freely editable
+- In properties panel, use controlled text inputs or relaxed numeric handling: allow empty/intermediate strings while typing.
+- Commit parsed number on blur/Enter; on invalid value revert to last valid value.
+- Apply same pattern to diameter/height inputs to avoid forced "0" / cursor jumps.
+
+## 23. AI/manual cutout mode image behavior
+- In `PlantDatabase.tsx`, keep separate image states: `originalImageData`, `aiCutoutImageData` (or per-model cache), `manualWorkingImageData` as needed.
+- Manual mode always opens original image.
+- Switching to AI mode shows original by default; if AI cutout already exists for selected model/session, show that result.
+- Add "Open manual edit" button visible in AI modes to edit the current AI cutout result; manual edits update displayed image without overwriting original.
+- Make source selection explicit in UI to avoid confusion.
+
+## 24. Research AI model licenses
+- Review licenses/terms for bundled/downloaded models: U2NetP, IS-Net general use, BiRefNet lite/general.
+- Record source URL, license type, commercial/use restrictions, attribution requirements in `background_removal_tool/THIRD_PARTY_NOTICES.md`.
+- Add short note in `README.md` and ensure download/source links are traceable.
+
+## 25. Sidebar info only when selected / smaller
+- In `PlanSidebar.tsx`, hide/disable irrelevant sections unless an object/tool context is active.
+- Show plant/zone properties only when selected; show compact hints otherwise.
+- Reduce paddings/group sizes and collapse advanced sections by default so common case fits without scroll.
+
+## 26. Fit view to screen button
+- Add toolbar/canvas control "Fit view".
+- Compute bounding box of plan content (or full plan bounds) and set zoom + pan offset so it fits viewport with margin.
+- Reuse existing `fitPxPerCm`/viewport calculations in `PlanCanvas.tsx`; reset pan to centered.
+
+## Suggested order
+1. Quick UI fixes (1,4,14,15,16,17,19,25)
+2. Editor interactions (2,3,5,6,22,26)
+3. Zone logic (8,9,10,11)
+4. Plant workflow (20,21,23)
+5. 3D/navigation (18)
+6. External/data tasks (12,24)
