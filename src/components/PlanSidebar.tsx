@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { approximateCoverageM2, getBloomingPlants, halfMonthCount, halfMonthLabel } from '../lib/bloom';
+import { getZoneCombineStaticIssue } from '../lib/zoneGeometry';
+import { ZONE_PRIORITY_HINT } from '../lib/zonePriority';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
-import type { DrawingTool, ZoneKind } from '../types/garden';
+import type { ZoneKind } from '../types/garden';
 
 const zoneKinds: ZoneKind[] = ['grass', 'flowerbed', 'path', 'soil', 'water', 'paved', 'inaccessible'];
 
@@ -17,10 +19,6 @@ const zoneLabels: Record<ZoneKind, string> = {
   paved: 'Paved',
   inaccessible: 'Inaccessible',
 };
-
-function isZoneTool(tool: DrawingTool): boolean {
-  return tool === 'rectangle' || tool === 'polygon' || tool === 'spline';
-}
 
 type NumberInputProps = {
   value: number;
@@ -188,6 +186,8 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
   const clearSelection = useEditorStore((state) => state.clearSelection);
+  const combineSelectedZones = useEditorStore((state) => state.combineSelectedZones);
+  const markZoneCreated = useEditorStore((state) => state.markZoneCreated);
 
   const selectedZones = zoneEditingEnabled
     ? plan.zones.filter((zone) => selectedZoneIds.includes(zone.id))
@@ -200,12 +200,13 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
     ? species.find((record) => record.id === selectedPlant.speciesId) ?? null
     : null;
   const activePlantSpecies = species.find((record) => record.id === selectedSpeciesId) ?? null;
-  const showNewZone = totalSelected === 0 && zoneEditingEnabled && isZoneTool(tool);
+  const showNewZone = zoneEditingEnabled && selectedZones.length === 0;
   const showPlacePlant = totalSelected === 0 && tool === 'plant';
   const sharedZoneKind = selectedZones.length > 0
     && selectedZones.every((zone) => zone.kind === selectedZones[0].kind)
     ? selectedZones[0].kind
     : '';
+  const combineStaticIssue = getZoneCombineStaticIssue(selectedZones, zoneEditingEnabled);
 
   function handleDeleteZone() {
     if (!zoneEditingEnabled || !selectedZone) {
@@ -328,10 +329,9 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
                 value={sharedZoneKind}
                 onChange={(event) => {
                   if (event.target.value) {
-                    updateZones(
-                      selectedZones.map((zone) => zone.id),
-                      { kind: event.target.value as ZoneKind },
-                    );
+                    const kind = event.target.value as ZoneKind;
+                    updateZones(selectedZones.map((zone) => zone.id), { kind });
+                    markZoneCreated(kind);
                   }
                 }}
               >
@@ -343,6 +343,16 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
                 ))}
               </select>
             </label>
+          ) : null}
+          {selectedZones.length === 2 ? (
+            <div className="field">
+              <button type="button" className="inspector-action-button" onClick={combineSelectedZones}>
+                Combine zones
+              </button>
+              <p className="hint">
+                {combineStaticIssue ?? 'Overlapping or edge-sharing same-type zones merge into one.'}
+              </p>
+            </div>
           ) : null}
           <button type="button" className="text-danger" onClick={handleDeleteMultiple}>
             Delete selected
@@ -357,7 +367,11 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
             <span>Type</span>
             <select
               value={selectedZone.kind}
-              onChange={(event) => updateZone(selectedZone.id, { kind: event.target.value as ZoneKind })}
+              onChange={(event) => {
+                const kind = event.target.value as ZoneKind;
+                updateZone(selectedZone.id, { kind });
+                markZoneCreated(kind);
+              }}
             >
               {zoneKinds.map((kind) => (
                 <option key={kind} value={kind}>
@@ -427,6 +441,7 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
           <p className="hint">
             Rectangle: drag. Polygon/spline: click points, then Enter or the check icon.
           </p>
+          <p className="hint">Zone priority ({ZONE_PRIORITY_HINT}).</p>
         </section>
       ) : null}
 

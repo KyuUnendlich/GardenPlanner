@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { createRoundedPlantGeometry } from '../lib/roundedPlantGeometry';
+import {
+  ZONE_BASE_Y_M,
+  ZONE_STEP_Y_M,
+  sortZonesByPriority,
+} from '../lib/zonePriority';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
@@ -39,7 +44,15 @@ function toWorld(point: Point, plan: GardenPlan): [number, number] {
   ];
 }
 
-function ZoneSurface({ zone, plan }: { zone: Zone; plan: GardenPlan }) {
+function ZoneSurface({
+  zone,
+  plan,
+  layerIndex,
+}: {
+  zone: Zone;
+  plan: GardenPlan;
+  layerIndex: number;
+}) {
   const shape = useMemo(() => {
     const worldPoints = zone.points.map((point) => {
       const [x, z] = toWorld(point, plan);
@@ -53,10 +66,23 @@ function ZoneSurface({ zone, plan }: { zone: Zone; plan: GardenPlan }) {
     return result;
   }, [zone, plan.widthCm, plan.heightCm]);
 
+  const heightM = ZONE_BASE_Y_M + layerIndex * ZONE_STEP_Y_M;
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, heightM, 0]}
+      renderOrder={10 + layerIndex}
+    >
       <shapeGeometry args={[shape]} />
-      <meshStandardMaterial color={zoneColors[zone.kind]} side={THREE.DoubleSide} roughness={1} />
+      <meshStandardMaterial
+        color={zoneColors[zone.kind]}
+        side={THREE.DoubleSide}
+        roughness={1}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-(4 + layerIndex * 2)}
+      />
     </mesh>
   );
 }
@@ -74,12 +100,12 @@ function GardenGrid({ plan, visible }: { plan: GardenPlan; visible: boolean }) {
 
     for (let index = 0; index <= columns; index += 1) {
       const x = -halfWidth + index * step;
-      points.push(new THREE.Vector3(x, 0.006, -halfDepth), new THREE.Vector3(x, 0.006, halfDepth));
+      points.push(new THREE.Vector3(x, 0, -halfDepth), new THREE.Vector3(x, 0, halfDepth));
     }
 
     for (let index = 0; index <= rows; index += 1) {
       const z = -halfDepth + index * step;
-      points.push(new THREE.Vector3(-halfWidth, 0.006, z), new THREE.Vector3(halfWidth, 0.006, z));
+      points.push(new THREE.Vector3(-halfWidth, 0, z), new THREE.Vector3(halfWidth, 0, z));
     }
 
     return new THREE.BufferGeometry().setFromPoints(points);
@@ -91,9 +117,19 @@ function GardenGrid({ plan, visible }: { plan: GardenPlan; visible: boolean }) {
     return null;
   }
 
+  const gridY = ZONE_BASE_Y_M + plan.zones.length * ZONE_STEP_Y_M + 0.001;
+
   return (
-    <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#cbd8c3" opacity={0.9} transparent />
+    <lineSegments geometry={geometry} position={[0, gridY, 0]} renderOrder={500}>
+      <lineBasicMaterial
+        color="#cbd8c3"
+        opacity={0.85}
+        transparent
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
+      />
     </lineSegments>
   );
 }
@@ -498,6 +534,7 @@ function FirstPersonControls({
 export default function Plan3DView() {
   const plan = useGardenStore((state) => state.plan);
   const species = usePlantStore((state) => state.species);
+  const sortedZones = useMemo(() => sortZonesByPriority(plan.zones), [plan.zones]);
   const showGrid = useEditorStore((state) => state.showGrid);
   const setViewMode = useEditorStore((state) => state.setViewMode);
   const plantDisplayMode = useEditorStore((state) => state.plantDisplayMode);
@@ -531,10 +568,10 @@ export default function Plan3DView() {
           <planeGeometry args={[plan.widthCm / 100, plan.heightCm / 100]} />
           <meshStandardMaterial color="#f6f3e8" roughness={1} />
         </mesh>
-        <GardenGrid plan={plan} visible={showGrid} />
-        {plan.zones.map((zone) => (
-          <ZoneSurface key={zone.id} zone={zone} plan={plan} />
+        {sortedZones.map((zone, index) => (
+          <ZoneSurface key={zone.id} zone={zone} plan={plan} layerIndex={index} />
         ))}
+        <GardenGrid plan={plan} visible={showGrid} />
         <PlantMeshes plan={plan} species={species} displayMode={plantDisplayMode} />
         <FirstPersonControls
           plan={plan}

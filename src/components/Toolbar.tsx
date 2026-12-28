@@ -3,6 +3,7 @@ import {
   Box,
   Check,
   Clipboard,
+  Combine,
   Copy,
   Database,
   FilePlus,
@@ -24,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import PlantPicker from './PlantPicker';
+import { getZoneCombineStaticIssue } from '../lib/zoneGeometry';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
@@ -137,6 +139,7 @@ export default function Toolbar({
   const copySelection = useEditorStore((state) => state.copySelection);
   const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
   const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
+  const combineSelectedZones = useEditorStore((state) => state.combineSelectedZones);
 
   const validZoneIds = zoneEditingEnabled
     ? selectedZoneIds.filter((id) => plan.zones.some((zone) => zone.id === id))
@@ -152,6 +155,12 @@ export default function Toolbar({
       && (clipboard.plants.length > 0 || (zoneEditingEnabled && clipboard.zones.length > 0)),
   );
   const selectedSpeciesName = species.find((record) => record.id === selectedSpeciesId)?.name ?? '';
+  const selectedZonesForCombine = plan.zones.filter((zone) => validZoneIds.includes(zone.id));
+  const combineStaticIssue = getZoneCombineStaticIssue(selectedZonesForCombine, zoneEditingEnabled);
+  const canClickCombine = zoneEditingEnabled && selectedZonesForCombine.length === 2;
+  const combineLabel = combineStaticIssue
+    ? `Combine zones — ${combineStaticIssue}`
+    : 'Combine 2 selected zones into one';
 
   function handleDeleteSelected() {
     if (!hasSelection) {
@@ -276,6 +285,13 @@ export default function Toolbar({
           onClick={duplicateSelection}
         >
           <Layers size={18} />
+        </IconButton>
+        <IconButton
+          label={combineLabel}
+          disabled={!canClickCombine}
+          onClick={combineSelectedZones}
+        >
+          <Combine size={18} />
         </IconButton>
         <IconButton
           label="Delete selected (Del)"

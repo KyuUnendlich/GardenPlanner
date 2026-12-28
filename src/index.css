@@ -507,6 +507,22 @@ button:disabled {
   cursor: pointer;
 }
 
+.inspector-action-button {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #a9c5a4;
+  border-radius: 6px;
+  background: #e4efe0;
+  color: #26542c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inspector-action-button:hover {
+  background: #d5e8ce;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

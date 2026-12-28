@@ -38,6 +38,8 @@ export default function App() {
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
   const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
+  const actionMessage = useEditorStore((state) => state.actionMessage);
+  const setActionMessage = useEditorStore((state) => state.setActionMessage);
 
   const [zoom, setZoom] = useState(1);
   const [fitViewRequest, setFitViewRequest] = useState(0);
@@ -71,7 +73,17 @@ export default function App() {
     })();
   }, [loadSpecies, loadTemplates]);
 
+  useEffect(() => {
+    if (!actionMessage) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setActionMessage(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [actionMessage, setActionMessage]);
+
   async function handleSave() {
+    setActionMessage(null);
     setBusy(true);
     setStatus('Saving…');
 
@@ -96,6 +108,7 @@ export default function App() {
     }
 
     setBusy(true);
+    setActionMessage(null);
     setStatus('Loading…');
 
     try {
@@ -202,6 +215,7 @@ export default function App() {
     setSelectedZoneId(null);
     setSelectedPlantId(null);
     setSelectedPlanId('');
+    setActionMessage(null);
     setStatus('New plan created');
   }
 
@@ -228,6 +242,7 @@ export default function App() {
     setSelectedPlanId('');
     setTemplateSourcePlan(null);
     setShowTemplates(false);
+    setActionMessage(null);
     setStatus(`Applied template “${template.name}”`);
   }
 
@@ -285,7 +300,7 @@ export default function App() {
                   ? `X ${Math.round(cursorPoint.x)} cm · Y ${Math.round(cursorPoint.y)} cm`
                   : 'Move over the plan for coordinates'}
             </span>
-            <span role="status">{status}</span>
+            <span role="status">{actionMessage ?? status}</span>
             <span>{viewMode === '3d' ? '1.8 m camera height' : `${Math.round(zoom * 100)}% zoom`}</span>
           </footer>
         </div>

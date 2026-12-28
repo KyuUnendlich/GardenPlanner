@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { createId } from '../lib/id';
+import { combineZonePolygons, zoneCombineStaticError } from '../lib/zoneGeometry';
 import type { GardenPlan, PlantInstance, Point, Zone } from '../types/garden';
 
 const HISTORY_LIMIT = 100;
@@ -52,6 +54,7 @@ type GardenState = {
   moveItems: (zoneIds: string[], plantIds: string[], dxCm: number, dyCm: number) => void;
   deleteZone: (zoneId: string) => void;
   deleteItems: (zoneIds: string[], plantIds: string[]) => void;
+  combineZones: (firstId: string, secondId: string) => { ok: true; zoneId: string } | { ok: false; error: string };
   addPlant: (plant: PlantInstance) => void;
   updatePlant: (plantId: string, patch: Partial<Omit<PlantInstance, 'id'>>) => void;
   deletePlant: (plantId: string) => void;
@@ -213,6 +216,42 @@ export const useGardenStore = create<GardenState>((set, get) => {
           plants: plan.plants.filter((plant) => !plantsToDelete.has(plant.id)),
         };
       }),
+    combineZones: (firstId, secondId) => {
+      if (firstId === secondId) {
+        return { ok: false, error: 'Select 2 different zones to combine' };
+      }
+
+      const currentZones = get().plan.zones;
+      const first = currentZones.find((zone) => zone.id === firstId);
+      const second = currentZones.find((zone) => zone.id === secondId);
+      const staticError = zoneCombineStaticError(first, second, true);
+
+      if (staticError || !first || !second) {
+        return { ok: false, error: staticError ?? 'Zones could not be found' };
+      }
+
+      const result = combineZonePolygons(first, second);
+
+      if (!result.ok) {
+        return result;
+      }
+
+      const mergedZone: Zone = {
+        id: createId('zone'),
+        kind: first.kind,
+        points: result.points,
+        smooth: false,
+      };
+
+      commit((plan) => ({
+        ...plan,
+        zones: plan.zones
+          .map((zone) => (zone.id === firstId ? mergedZone : zone))
+          .filter((zone) => zone.id !== secondId),
+      }));
+
+      return { ok: true, zoneId: mergedZone.id };
+    },
     addPlant: (plant) =>
       commit((plan) => ({
         ...plan,

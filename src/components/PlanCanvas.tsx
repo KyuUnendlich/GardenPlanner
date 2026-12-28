@@ -4,6 +4,7 @@ import type { Stage as KonvaStage } from 'konva/lib/Stage';
 import { Circle, Label, Layer, Line, Rect, Stage, Tag, Text } from 'react-konva';
 import { approximateCoverageM2, getBloomingPlants, halfMonthLabel } from '../lib/bloom';
 import { createId } from '../lib/id';
+import { sortZonesByPriority } from '../lib/zonePriority';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
@@ -18,6 +19,33 @@ const zoneColors: Record<ZoneKind, string> = {
   paved: '#b9b7af',
   inaccessible: '#8e9491',
 };
+
+const PLAN_BACKGROUND_COLOR = '#f6f3e8';
+
+function blendHexOverBackground(hex: string, alpha: number, background: string): string {
+  const channels = (value: string) => {
+    const clean = value.replace('#', '');
+    return [0, 2, 4].map((index) => Number.parseInt(clean.slice(index, index + 2), 16));
+  };
+  const foreground = channels(hex);
+  const backdrop = channels(background);
+  const mixed = foreground.map((channel, index) =>
+    Math.round(channel * alpha + backdrop[index] * (1 - alpha)).toString(16).padStart(2, '0'),
+  );
+  return `#${mixed.join('')}`;
+}
+
+function buildZoneFillMap(alpha: number): Record<ZoneKind, string> {
+  return Object.fromEntries(
+    (Object.keys(zoneColors) as ZoneKind[]).map((kind) => [
+      kind,
+      blendHexOverBackground(zoneColors[kind], alpha, PLAN_BACKGROUND_COLOR),
+    ]),
+  ) as Record<ZoneKind, string>;
+}
+
+const zoneSurfaceFills = buildZoneFillMap(0.78);
+const selectedZoneSurfaceFills = buildZoneFillMap(0.95);
 
 const zoneKindLabels: Record<ZoneKind, string> = {
   grass: 'Grass / lawn',
@@ -79,6 +107,10 @@ function darkenHex(color: string, amount: number): string {
 
 function getGridStroke(color: string, opacity: number): string {
   return opacity <= 1 ? color : darkenHex(color, Math.min(0.5, (opacity - 1) * 0.5));
+}
+
+function getOverlayGridStroke(color: string, opacity: number): string {
+  return darkenHex(color, opacity <= 1 ? 0.25 : 0.25 + Math.min(0.35, (opacity - 1) * 0.7));
 }
 
 function round2(value: number): number {
@@ -210,6 +242,7 @@ export default function PlanCanvas({
   const clearSelection = useEditorStore((state) => state.clearSelection);
   const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
   const setTool = useEditorStore((state) => state.setTool);
+  const markZoneCreated = useEditorStore((state) => state.markZoneCreated);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 900, height: 650 });
@@ -229,6 +262,15 @@ export default function PlanCanvas({
     radiusCm: number;
   } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
+  const renderZones = useMemo(() => {
+    const selectedSet = new Set(zoneEditingEnabled ? selectedZoneIds : []);
+    const sorted = sortZonesByPriority(plan.zones);
+
+    return [
+      ...sorted.filter((zone) => !selectedSet.has(zone.id)),
+      ...sorted.filter((zone) => selectedSet.has(zone.id)),
+    ];
+  }, [plan.zones, selectedZoneIds, zoneEditingEnabled]);
 
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const suppressClickRef = useRef(false);
@@ -785,6 +827,7 @@ export default function PlanCanvas({
         };
 
         addZone(zone);
+        markZoneCreated(zone.kind);
         setTool('select');
         setSelectedZoneId(zone.id);
       }
@@ -966,7 +1009,7 @@ export default function PlanCanvas({
     [bloomingPlants],
   );
   const bloomCoverage = useMemo(() => approximateCoverageM2(bloomingPlants), [bloomingPlants]);
-  const gridOverlayOpacity = Math.max(0, Math.min(1, gridOpacity - 1));
+  const gridOverlayOpacity = Math.max(0, Math.min(0.85, gridOpacity * 0.5));
   const selectedSpecies = selectedSpeciesId ? speciesById.get(selectedSpeciesId) ?? null : null;
   const placementPreviewColor = selectedSpecies
     ? selectedHalfMonth !== null && !selectedSpecies.bloomHalfMonths.includes(selectedHalfMonth)
@@ -1288,7 +1331,7 @@ export default function PlanCanvas({
           <Rect
             width={widthPx}
             height={heightPx}
-            fill="#f6f3e8"
+            fill={PLAN_BACKGROUND_COLOR}
             stroke="#315b35"
             strokeWidth={2}
             listening={false}
@@ -1319,7 +1362,7 @@ export default function PlanCanvas({
               ))
             : null}
 
-          {plan.zones.map((zone) => {
+          {renderZones.map((zone) => {
             const isSelected = zoneEditingEnabled && selectedZoneIds.includes(zone.id);
             const isInteractive = zoneEditingEnabled && tool === 'select' && !spaceDown;
 
@@ -1332,8 +1375,7 @@ export default function PlanCanvas({
                 closed
                 bezier={zone.smooth}
                 tension={zone.smooth ? 0.45 : 0}
-                fill={zoneColors[zone.kind]}
-                opacity={isSelected ? 0.95 : 0.78}
+                fill={isSelected ? selectedZoneSurfaceFills[zone.kind] : zoneSurfaceFills[zone.kind]}
                 stroke={isSelected ? '#174c1c' : '#315b35'}
                 strokeWidth={isSelected ? 3 : 1}
                 draggable={isInteractive}
@@ -1375,31 +1417,6 @@ export default function PlanCanvas({
               />
             );
           })}
-
-          {showGrid && gridOverlayOpacity > 0
-            ? gridXs.map((x, index) => (
-                <Line
-                  key={`grid-overlay-x-${x}`}
-                  points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
-                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                  strokeWidth={1}
-                  opacity={gridOverlayOpacity}
-                  listening={false}
-                />
-              ))
-            : null}
-          {showGrid && gridOverlayOpacity > 0
-            ? gridYs.map((y, index) => (
-                <Line
-                  key={`grid-overlay-y-${y}`}
-                  points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
-                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                  strokeWidth={1}
-                  opacity={gridOverlayOpacity}
-                  listening={false}
-                />
-              ))
-            : null}
 
           {plan.plants.map((plant) => {
             const plantSpecies = speciesById.get(plant.speciesId);
@@ -1516,6 +1533,31 @@ export default function PlanCanvas({
               </Fragment>
             );
           })}
+
+          {showGrid && gridOverlayOpacity > 0
+            ? gridXs.map((x, index) => (
+                <Line
+                  key={`grid-overlay-x-${x}`}
+                  points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
+                  stroke={getOverlayGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                  strokeWidth={1}
+                  opacity={gridOverlayOpacity}
+                  listening={false}
+                />
+              ))
+            : null}
+          {showGrid && gridOverlayOpacity > 0
+            ? gridYs.map((y, index) => (
+                <Line
+                  key={`grid-overlay-y-${y}`}
+                  points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
+                  stroke={getOverlayGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                  strokeWidth={1}
+                  opacity={gridOverlayOpacity}
+                  listening={false}
+                />
+              ))
+            : null}
 
           {tool === 'plant' && selectedSpecies && hoverPoint
             ? (

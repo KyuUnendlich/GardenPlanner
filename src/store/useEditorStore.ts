@@ -27,6 +27,7 @@ type EditorState = {
   plantDisplayMode: PlantDisplayMode;
   tool: DrawingTool;
   zoneKind: ZoneKind;
+  lastZoneKind: ZoneKind;
   gridSizeCm: number;
   gridOpacity: number;
   showGrid: boolean;
@@ -40,6 +41,7 @@ type EditorState = {
   draftPoints: Point[];
   clipboard: EditorClipboard | null;
   pasteCount: number;
+  actionMessage: string | null;
   setViewMode: (viewMode: ViewMode) => void;
   setPlantDisplayMode: (plantDisplayMode: PlantDisplayMode) => void;
   setTool: (tool: DrawingTool) => void;
@@ -66,6 +68,9 @@ type EditorState = {
   copySelection: () => void;
   pasteClipboard: () => void;
   duplicateSelection: () => void;
+  markZoneCreated: (kind: ZoneKind) => void;
+  combineSelectedZones: () => void;
+  setActionMessage: (message: string | null) => void;
 };
 
 type EditorPreferences = Pick<
@@ -79,6 +84,7 @@ type EditorPreferences = Pick<
   | 'showPlantNames'
   | 'zoneEditingEnabled'
   | 'selectedHalfMonth'
+  | 'lastZoneKind'
 >;
 
 const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
@@ -86,6 +92,7 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   plantDisplayMode: 'shapes',
   tool: 'select',
   zoneKind: 'grass',
+  lastZoneKind: 'grass',
   gridSizeCm: 50,
   gridOpacity: 1,
   showGrid: true,
@@ -99,6 +106,7 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   draftPoints: [],
   clipboard: null,
   pasteCount: 0,
+  actionMessage: null,
   setViewMode: (viewMode) =>
     set((state) => ({
       viewMode,
@@ -218,8 +226,11 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
     set({
       draftPoints: [],
       tool: 'select',
+      zoneKind: zone.kind,
+      lastZoneKind: zone.kind,
       selectedZoneIds: [zone.id],
       selectedPlantIds: [],
+      actionMessage: null,
     });
   },
   cancelDraft: () => set({ draftPoints: [] }),
@@ -288,6 +299,43 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
     get().copySelection();
     get().pasteClipboard();
   },
+  markZoneCreated: (kind) =>
+    set({
+      zoneKind: kind,
+      lastZoneKind: kind,
+      actionMessage: null,
+    }),
+  combineSelectedZones: () => {
+    const { selectedZoneIds, zoneEditingEnabled } = get();
+
+    if (!zoneEditingEnabled) {
+      set({ actionMessage: 'Unlock zones to combine' });
+      return;
+    }
+
+    const selectedZones = useGardenStore
+      .getState()
+      .plan.zones.filter((zone) => selectedZoneIds.includes(zone.id));
+
+    if (selectedZones.length !== 2) {
+      set({ actionMessage: 'Select exactly 2 zones to combine' });
+      return;
+    }
+
+    const result = useGardenStore.getState().combineZones(selectedZones[0].id, selectedZones[1].id);
+
+    if (!result.ok) {
+      set({ actionMessage: result.error });
+      return;
+    }
+
+    set({
+      selectedZoneIds: [result.zoneId],
+      selectedPlantIds: [],
+      actionMessage: 'Combined 2 zones',
+    });
+  },
+  setActionMessage: (actionMessage) => set({ actionMessage }),
 });
 
 export const useEditorStore = create<EditorState>()(
@@ -304,6 +352,15 @@ export const useEditorStore = create<EditorState>()(
       showPlantNames: state.showPlantNames,
       zoneEditingEnabled: state.zoneEditingEnabled,
       selectedHalfMonth: state.selectedHalfMonth,
+      lastZoneKind: state.lastZoneKind,
     }),
+    merge: (persistedState, currentState) => {
+      const persisted = (persistedState ?? {}) as Partial<EditorPreferences>;
+      return {
+        ...currentState,
+        ...persisted,
+        zoneKind: persisted.lastZoneKind ?? currentState.zoneKind,
+      };
+    },
   }),
 );
