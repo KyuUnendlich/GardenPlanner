@@ -344,6 +344,8 @@ button:disabled {
   font-size: 12px;
 }
 
+
+
 .view-3d-toggle {
   justify-self: start;
   margin-top: 4px;
@@ -360,6 +362,36 @@ button:disabled {
 .view-3d-toggle:hover {
   background: #eef3ec;
   border-color: #aebfad;
+}
+
+
+
+.view-3d-step-buttons {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.view-3d-step-button {
+  padding: 1px 6px;
+  border: 1px solid #c5d2c3;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #3d4f41;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.view-3d-step-button:hover {
+  background: #eef3ec;
+  border-color: #aebfad;
+}
+
+.view-3d-step-button.active {
+  background: #d4e8cf;
+  border-color: #63926c;
+  color: #174c1c;
 }
 
 .status-bar {

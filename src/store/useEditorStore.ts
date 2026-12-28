@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import type { StateCreator } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import type { CameraPose3D } from '../lib/camera3d';
+import {
+  DEFAULT_CAMERA_STEP_CM,
+  clampCameraHeight,
+  isCameraPose3D,
+  normalizeStepCm,
+} from '../lib/camera3d';
 import { createId } from '../lib/id';
 import type {
   DrawingTool,
@@ -42,7 +49,13 @@ type EditorState = {
   clipboard: EditorClipboard | null;
   pasteCount: number;
   actionMessage: string | null;
+  camera3d: CameraPose3D | null;
+  cameraStepCm: number;
+  cameraHeightRequest: { heightCm: number; seq: number } | null;
   setViewMode: (viewMode: ViewMode) => void;
+  setCamera3d: (camera3d: CameraPose3D | null) => void;
+  setCameraStepCm: (cameraStepCm: number) => void;
+  requestCameraHeight: (heightCm: number) => void;
   setPlantDisplayMode: (plantDisplayMode: PlantDisplayMode) => void;
   setTool: (tool: DrawingTool) => void;
   setZoneKind: (zoneKind: ZoneKind) => void;
@@ -85,6 +98,8 @@ type EditorPreferences = Pick<
   | 'zoneEditingEnabled'
   | 'selectedHalfMonth'
   | 'lastZoneKind'
+  | 'camera3d'
+  | 'cameraStepCm'
 >;
 
 const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
@@ -107,6 +122,18 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   clipboard: null,
   pasteCount: 0,
   actionMessage: null,
+  camera3d: null,
+  cameraStepCm: DEFAULT_CAMERA_STEP_CM,
+  cameraHeightRequest: null,
+  setCamera3d: (camera3d) => set({ camera3d }),
+  setCameraStepCm: (cameraStepCm) => set({ cameraStepCm: normalizeStepCm(cameraStepCm) }),
+  requestCameraHeight: (heightCm) =>
+    set((state) => ({
+      cameraHeightRequest: {
+        heightCm: Math.round(clampCameraHeight(heightCm / 100) * 100),
+        seq: (state.cameraHeightRequest?.seq ?? 0) + 1,
+      },
+    })),
   setViewMode: (viewMode) =>
     set((state) => ({
       viewMode,
@@ -353,6 +380,8 @@ export const useEditorStore = create<EditorState>()(
       zoneEditingEnabled: state.zoneEditingEnabled,
       selectedHalfMonth: state.selectedHalfMonth,
       lastZoneKind: state.lastZoneKind,
+      camera3d: state.camera3d,
+      cameraStepCm: state.cameraStepCm,
     }),
     merge: (persistedState, currentState) => {
       const persisted = (persistedState ?? {}) as Partial<EditorPreferences>;
@@ -360,6 +389,8 @@ export const useEditorStore = create<EditorState>()(
         ...currentState,
         ...persisted,
         zoneKind: persisted.lastZoneKind ?? currentState.zoneKind,
+        camera3d: isCameraPose3D(persisted.camera3d) ? persisted.camera3d : null,
+        cameraStepCm: normalizeStepCm(persisted.cameraStepCm),
       };
     },
   }),

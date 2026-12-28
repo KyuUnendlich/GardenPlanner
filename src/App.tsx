@@ -6,6 +6,7 @@ import PlanSidebar from './components/PlanSidebar';
 import SavedPlansBrowser from './components/SavedPlansBrowser';
 import TemplateBrowser from './components/TemplateBrowser';
 import Toolbar from './components/Toolbar';
+import { DEFAULT_CAMERA_HEIGHT_M } from './lib/camera3d';
 import { createId } from './lib/id';
 import {
   deletePlan,
@@ -24,6 +25,13 @@ import type { GardenPlan, PlanTemplate, Point } from './types/garden';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function CameraStatus3D() {
+  const camera3d = useEditorStore((state) => state.camera3d);
+  const heightM = camera3d ? camera3d.y : DEFAULT_CAMERA_HEIGHT_M;
+
+  return <span>{`${heightM.toFixed(2)} m height`}</span>;
 }
 
 export default function App() {
@@ -295,13 +303,15 @@ export default function App() {
           <footer className="status-bar">
             <span>
               {viewMode === '3d'
-                ? '3D walkthrough · WASD to move · Esc returns to 2D'
+                ? '3D walkthrough · WASD/Arrows move · Wheel zoom · H/Space up · J/Shift down · Esc 2D'
                 : cursorPoint
                   ? `X ${Math.round(cursorPoint.x)} cm · Y ${Math.round(cursorPoint.y)} cm`
                   : 'Move over the plan for coordinates'}
             </span>
             <span role="status">{actionMessage ?? status}</span>
-            <span>{viewMode === '3d' ? '1.8 m camera height' : `${Math.round(zoom * 100)}% zoom`}</span>
+            {viewMode === '3d'
+              ? <CameraStatus3D />
+              : <span>{`${Math.round(zoom * 100)}% zoom`}</span>}
           </footer>
         </div>
         <PlanSidebar zoom={zoom} onZoomChange={setZoom} />
