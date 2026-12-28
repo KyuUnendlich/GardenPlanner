@@ -150,7 +150,7 @@ export default function TemplateBrowser({ onClose, onApply, sourcePlan }: Templa
                       <thead>
                         <tr>
                           <th>Template</th>
-                          <th>Size</th>
+                          <th>Size (L × W)</th>
                           <th>Zones</th>
                           <th>Plants</th>
                           <th>Saved</th>

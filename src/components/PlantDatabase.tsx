@@ -22,7 +22,16 @@ const QUALITY_OPTIONS: { id: BackgroundModel | 'manual'; label: string; download
   { id: 'birefnet-general', label: 'Max', download: '~973 MB' },
 ];
 
-function emptyDraft(): PlantSpecies {
+type PlantDraft = Omit<PlantSpecies, 'radiusCm' | 'heightCm'> & {
+  diameterCm: string;
+  heightCm: string;
+};
+
+function formatDiameter(radiusCm: number): string {
+  return String(Math.round(radiusCm * 20) / 10);
+}
+
+function emptyDraft(): PlantDraft {
   return {
     id: '',
     name: '',
@@ -30,8 +39,21 @@ function emptyDraft(): PlantSpecies {
     imageData: '',
     originalImageData: '',
     bloomHalfMonths: [],
-    radiusCm: 40,
-    heightCm: 60,
+    diameterCm: '80',
+    heightCm: '60',
+  };
+}
+
+function toDraft(record: PlantSpecies): PlantDraft {
+  return {
+    id: record.id,
+    name: record.name,
+    color: record.color,
+    imageData: record.imageData,
+    originalImageData: record.originalImageData,
+    bloomHalfMonths: [...record.bloomHalfMonths],
+    diameterCm: formatDiameter(record.radiusCm),
+    heightCm: String(record.heightCm),
   };
 }
 
@@ -52,7 +74,7 @@ type PlantDatabaseProps = {
 export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) {
   const species = usePlantStore((state) => state.species);
   const loadSpecies = usePlantStore((state) => state.loadSpecies);
-  const [draft, setDraft] = useState<PlantSpecies>(emptyDraft);
+  const [draft, setDraft] = useState<PlantDraft>(emptyDraft);
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
   const [quality, setQuality] = useState<BackgroundModel | 'manual'>('manual');
@@ -179,14 +201,32 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
       return;
     }
 
+    const diameterValue = Number(draft.diameterCm.trim());
+    const heightValue = Number(draft.heightCm.trim());
+
+    if (draft.diameterCm.trim() === '' || !Number.isFinite(diameterValue) || diameterValue < 10) {
+      setStatus('Enter a diameter of at least 10 cm');
+      return;
+    }
+
+    if (draft.heightCm.trim() === '' || !Number.isFinite(heightValue) || heightValue < 1) {
+      setStatus('Enter a height of at least 1 cm');
+      return;
+    }
+
     setBusy(true);
     setStatus('Saving…');
 
     try {
-      const record = {
-        ...draft,
+      const record: PlantSpecies = {
         id: draft.id || createId('plant'),
         name: draft.name.trim(),
+        color: draft.color,
+        imageData: draft.imageData,
+        originalImageData: draft.originalImageData,
+        bloomHalfMonths: draft.bloomHalfMonths,
+        radiusCm: diameterValue / 2,
+        heightCm: heightValue,
       };
 
       await saveSpecies(record);
@@ -313,21 +353,25 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
 
             <div className="field-row">
               <label className="field">
-                <span>Radius (cm)</span>
+                <span>Diameter (cm)</span>
                 <input
-                  type="number"
-                  min={0}
-                  value={draft.radiusCm}
-                  onChange={(event) => setDraft({ ...draft, radiusCm: Number(event.target.value) })}
+                  type="text"
+                  inputMode="decimal"
+                  value={draft.diameterCm}
+                  onChange={(event) => setDraft({ ...draft, diameterCm: event.target.value })}
+                  onFocus={(event) => event.currentTarget.select()}
+                  placeholder="80"
                 />
               </label>
               <label className="field">
                 <span>Height (cm)</span>
                 <input
-                  type="number"
-                  min={0}
+                  type="text"
+                  inputMode="decimal"
                   value={draft.heightCm}
-                  onChange={(event) => setDraft({ ...draft, heightCm: Number(event.target.value) })}
+                  onChange={(event) => setDraft({ ...draft, heightCm: event.target.value })}
+                  onFocus={(event) => event.currentTarget.select()}
+                  placeholder="60"
                 />
               </label>
             </div>
@@ -377,7 +421,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
                         <tr>
                           <th>Plant</th>
                           <th>Blooms</th>
-                          <th>Radius</th>
+                          <th>Diameter</th>
                           <th>Height</th>
                           <th />
                         </tr>
@@ -394,7 +438,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
                               </span>
                             </td>
                             <td>{formatBlooms(record.bloomHalfMonths)}</td>
-                            <td>{record.radiusCm} cm</td>
+                            <td>{formatDiameter(record.radiusCm)} cm</td>
                             <td>{record.heightCm} cm</td>
                             <td className="plant-row-actions">
                               <button
@@ -406,7 +450,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
                               >
                                 Place
                               </button>
-                              <button type="button" onClick={() => setDraft({ ...record })} disabled={busy}>
+                              <button type="button" onClick={() => setDraft(toDraft(record))} disabled={busy}>
                                 Edit
                               </button>
                               <button

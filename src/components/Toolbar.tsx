@@ -31,7 +31,7 @@ type IconButtonProps = {
   children: ReactNode;
   active?: boolean;
   disabled?: boolean;
-  tone?: 'default' | 'primary' | 'danger';
+  tone?: 'default' | 'save' | 'check' | 'danger';
   buttonRef?: RefObject<HTMLButtonElement | null>;
   onClick: () => void;
 };
@@ -48,7 +48,8 @@ function IconButton({
   const className = [
     'icon-button',
     active ? 'active' : '',
-    tone === 'primary' ? 'primary' : '',
+    tone === 'save' ? 'save-button' : '',
+    tone === 'check' ? 'check-button' : '',
     tone === 'danger' ? 'danger' : '',
   ]
     .filter(Boolean)
@@ -204,7 +205,7 @@ export default function Toolbar({
             <Database size={18} />
           </IconButton>
         </span>
-        <IconButton label="Save plan to app library" tone="primary" disabled={busy} onClick={onSave}>
+        <IconButton label="Save plan to app library" tone="save" disabled={busy} onClick={onSave}>
           <Save size={18} />
         </IconButton>
         <span className="toolbar-separator" />
@@ -240,8 +241,8 @@ export default function Toolbar({
       <span className="toolbar-separator" />
 
       <div className="toolbar-group">
-        <IconButton label="Finish shape" tone="primary" disabled={!hasDraft || !canFinishDraft} onClick={finishDraft}>
-          <Check size={18} />
+        <IconButton label="Finish shape" tone="check" disabled={!hasDraft || !canFinishDraft} onClick={finishDraft}>
+          <Check size={20} />
         </IconButton>
         <IconButton label="Cancel shape" disabled={!hasDraft} onClick={cancelDraft}>
           <X size={18} />
@@ -279,7 +280,7 @@ export default function Toolbar({
         <IconButton label="Snap to grid" active={snapToGrid} onClick={() => setSnapToGrid(!snapToGrid)}>
           <Magnet size={18} />
         </IconButton>
-        <IconButton label="Toggle grid" active={showGrid} onClick={() => setShowGrid(!showGrid)}>
+        <IconButton label="Toggle visibility of grid" active={showGrid} onClick={() => setShowGrid(!showGrid)}>
           <Grid3x3 size={18} />
         </IconButton>
         <IconButton
