@@ -1,0 +1,35 @@
+Gardenfeedback
+-width/height -> rename to length/width
+-user cant middle mouse to move view while drawing zones, cant zoom either
+-see length of zone edges while drawing + angles (visible next to the line youre drawing)
+-new zone + selected zone is duplicate; show only one depending on whether zone is selected 
+-undo button, redo button
+-select, move objects as group
+-blender infobox in bottomleftcorner; show variables of operation
+-button to combine two zones 
+-new zone has same type as the zone that was last (fully) created
+-priority-system für zones nach type (for visibity in 2d and 3d)
+	-3d planes clip when 2 in same place
+-importsystem für csv; currently waiting for example picture for csv columns
+-weitere schnitte innerhalb manual cutout mode sollten auch mit initial click innerhalb funktionieren
+-program always shows a 0 at the start of height in plant dictionary
+-rename toggle grid -> toggle visibility of grid
+-farbkonzept; recolor save button into something less dark; make checkmark have no background, but color checkmark itself
+	-zurückhaltenderere farben, blasser
+-change toggle button backgrounds, its not very clear whether you toggled grid already for example
+-3D controls: arrow controls (additionally to WASD)
+	-zoom in with wheel 
+	-ability to move lower
+		-in steps, 40, 80, 120, 160cm
+		-H+J as step up / down
+	-remember last camera position in 3d
+-show diameter instead of radius (replace everywhere)
+-create a new window for new / editing plants; the dictionary + new / edit plant part should be separated
+-popup window when changing size of plants globally, whether all already placed plants should be adjusted
+-local plant size changer should be more free with what values you can enter (= let me select the whole text and replace it)
+-upon switching to ai cutout mode original image should be displayed, if cutout has already been done with that mode, the already ai cutout image should be displayed
+   -while on ai modes, add a new button open manual edit to edit already ai cutout image; manual mode always opens original image
+-research what license used ai models have
+-only enable sidebar info when selected (only show currently necessary info)
+   -ideally sidebar is small enough to not need a scrollbar (but dont remove it)
+-create new button to fit view to screen (set ideal zoom level)
