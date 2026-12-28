@@ -235,6 +235,7 @@ button:disabled {
 }
 
 .canvas-column {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -394,18 +395,24 @@ button:disabled {
   color: #174c1c;
 }
 
-.status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  height: 28px;
-  padding: 0 12px;
-  background: #f2f4ef;
-  border-top: 1px solid #cfd9cc;
-  color: #5d6c5f;
-  font-size: 11px;
+.status-toast {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: min(60%, 480px);
+  padding: 5px 12px;
+  border: 1px solid #bccfc0;
+  border-radius: 7px;
+  background: rgba(248, 251, 246, 0.95);
+  box-shadow: 0 2px 8px rgba(31, 58, 40, 0.12);
+  color: #23422d;
+  font-size: 11.5px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .inspector {

@@ -6,7 +6,6 @@ import PlanSidebar from './components/PlanSidebar';
 import SavedPlansBrowser from './components/SavedPlansBrowser';
 import TemplateBrowser from './components/TemplateBrowser';
 import Toolbar from './components/Toolbar';
-import { DEFAULT_CAMERA_HEIGHT_M } from './lib/camera3d';
 import { createId } from './lib/id';
 import {
   deletePlan,
@@ -21,17 +20,10 @@ import { useEditorStore } from './store/useEditorStore';
 import { useGardenStore } from './store/useGardenStore';
 import { usePlantStore } from './store/usePlantStore';
 import { useTemplateStore } from './store/useTemplateStore';
-import type { GardenPlan, PlanTemplate, Point } from './types/garden';
+import type { GardenPlan, PlanTemplate } from './types/garden';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function CameraStatus3D() {
-  const camera3d = useEditorStore((state) => state.camera3d);
-  const heightM = camera3d ? camera3d.y : DEFAULT_CAMERA_HEIGHT_M;
-
-  return <span>{`${heightM.toFixed(2)} m height`}</span>;
 }
 
 export default function App() {
@@ -51,7 +43,6 @@ export default function App() {
 
   const [zoom, setZoom] = useState(1);
   const [fitViewRequest, setFitViewRequest] = useState(0);
-  const [cursorPoint, setCursorPoint] = useState<Point | null>(null);
   const [savedPlans, setSavedPlans] = useState<PlanSummary[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [status, setStatus] = useState('Ready');
@@ -262,6 +253,8 @@ export default function App() {
     setStatus(plant ? `Click the plan to place ${plant.name}` : 'Click the plan to place the plant');
   }
 
+  const statusNotice = actionMessage ?? (status === 'Ready' ? '' : status);
+
   return (
     <main className="app-shell">
       <header className="app-titlebar">
@@ -296,23 +289,12 @@ export default function App() {
                 <PlanCanvas
                   zoom={zoom}
                   onZoomChange={setZoom}
-                  onCursorChange={setCursorPoint}
                   fitViewRequest={fitViewRequest}
                 />
               )}
-          <footer className="status-bar">
-            <span>
-              {viewMode === '3d'
-                ? '3D walkthrough · WASD/Arrows move · Wheel zoom · H/Space up · J/Shift down · Esc 2D'
-                : cursorPoint
-                  ? `X ${Math.round(cursorPoint.x)} cm · Y ${Math.round(cursorPoint.y)} cm`
-                  : 'Move over the plan for coordinates'}
-            </span>
-            <span role="status">{actionMessage ?? status}</span>
-            {viewMode === '3d'
-              ? <CameraStatus3D />
-              : <span>{`${Math.round(zoom * 100)}% zoom`}</span>}
-          </footer>
+          {statusNotice
+            ? <div className="status-toast" role="status">{statusNotice}</div>
+            : null}
         </div>
         <PlanSidebar zoom={zoom} onZoomChange={setZoom} />
       </section>

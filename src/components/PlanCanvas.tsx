@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { KonvaEventObject } from 'konva/lib/Node';
+import { Konva } from 'konva/lib/Global';
+import type { KonvaEventObject, Node as KonvaNode } from 'konva/lib/Node';
 import type { Stage as KonvaStage } from 'konva/lib/Stage';
 import { Circle, Label, Layer, Line, Rect, Stage, Tag, Text } from 'react-konva';
 import { approximateCoverageM2, getBloomingPlants, halfMonthLabel } from '../lib/bloom';
@@ -9,6 +10,8 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
 import type { PlantInstance, Point, ZoneKind } from '../types/garden';
+
+Konva.dragButtons = [0];
 
 const zoneColors: Record<ZoneKind, string> = {
   grass: '#a9d07a',
@@ -196,7 +199,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 type PlanCanvasProps = {
   zoom: number;
   onZoomChange: (value: number) => void;
-  onCursorChange: (point: Point | null) => void;
+  onCursorChange?: (point: Point | null) => void;
   fitViewRequest: number;
 };
 
@@ -261,6 +264,11 @@ export default function PlanCanvas({
     plantId: string;
     radiusCm: number;
   } | null>(null);
+  const [zonePointPreview, setZonePointPreview] = useState<{
+    zoneId: string;
+    pointIndex: number;
+    points: Point[];
+  } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const renderZones = useMemo(() => {
     const selectedSet = new Set(zoneEditingEnabled ? selectedZoneIds : []);
@@ -273,6 +281,8 @@ export default function PlanCanvas({
   }, [plan.zones, selectedZoneIds, zoneEditingEnabled]);
 
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
+  const vertexDragNodeRef = useRef<KonvaNode | null>(null);
+  const cancelZonePointDragRef = useRef(false);
   const suppressClickRef = useRef(false);
   const spaceRef = useRef(false);
   const panStartRef = useRef(panStart);
@@ -634,12 +644,21 @@ export default function PlanCanvas({
       }
 
       if (event.key === 'Escape') {
+        if (vertexDragNodeRef.current) {
+          const node = vertexDragNodeRef.current;
+          vertexDragNodeRef.current = null;
+          cancelZonePointDragRef.current = true;
+          node.stopDrag();
+          cancelZonePointDragRef.current = false;
+        }
+
         cancelDraft();
         setRectangleStart(null);
         setGroupDrag(null);
         setMarquee(null);
         setPanStart(null);
         setPlantRadiusPreview(null);
+        setZonePointPreview(null);
 
         setSelectedSpeciesId(null);
         setTool('select');
@@ -788,13 +807,13 @@ export default function PlanCanvas({
       const nextOrigin = { x: baseOrigin.x + nextPan.x, y: baseOrigin.y + nextPan.y };
       const nextPoint = getSnappedPointerCm(stage, nextOrigin);
       setHoverPoint(nextPoint);
-      onCursorChange(nextPoint);
+      onCursorChange?.(nextPoint);
       return;
     }
 
     const point = getSnappedPointerCm(stage);
     setHoverPoint(point);
-    onCursorChange(point);
+    onCursorChange?.(point);
 
     if (marquee) {
       const raw = getRawPointerCm(stage);
@@ -806,6 +825,10 @@ export default function PlanCanvas({
   }
 
   function handleStageMouseUp(event: KonvaEventObject<MouseEvent>) {
+    if (event.evt.button !== 0) {
+      return;
+    }
+
     if (rectangleStart && tool === 'rectangle' && zoneEditingEnabled) {
       const end = getSnappedPointerCm(event.target.getStage());
       const minimumSide = Math.max(10, gridSizeCm);
@@ -864,7 +887,7 @@ export default function PlanCanvas({
       };
       const nextPoint = getSnappedPointerCm(stage, nextOrigin, nextPxPerCm);
       setHoverPoint(nextPoint);
-      onCursorChange(nextPoint);
+      onCursorChange?.(nextPoint);
     }
 
     onZoomChange(nextZoom);
@@ -1091,7 +1114,32 @@ export default function PlanCanvas({
     );
   }
 
-  if (draftPoints.length > 0 && hoverPoint) {
+    if (selectedZone && !selectedZone.smooth && zonePointPreview?.zoneId === selectedZone.id) {
+      const points = zonePointPreview.points;
+      const count = points.length;
+      const index = zonePointPreview.pointIndex;
+      const prevIndex = (index - 1 + count) % count;
+      const nextIndex = (index + 1) % count;
+
+      if (count >= 2) {
+        pushSegmentLabel(
+          `zone-vertex-prev-${index}`,
+          points[prevIndex],
+          points[index],
+          `${Math.round(segmentLengthCm(points[prevIndex], points[index]))} cm`,
+          true,
+        );
+        pushSegmentLabel(
+          `zone-vertex-next-${index}`,
+          points[index],
+          points[nextIndex],
+          `${Math.round(segmentLengthCm(points[index], points[nextIndex]))} cm`,
+          true,
+        );
+      }
+    }
+
+    if (draftPoints.length > 0 && hoverPoint) {
     const last = draftPoints[draftPoints.length - 1];
     const length = segmentLengthCm(last, hoverPoint);
     const angle = segmentAngleDeg(last, hoverPoint);
@@ -1262,14 +1310,31 @@ export default function PlanCanvas({
     }
 
     if (selectedZone) {
+      const isVertexDragging = zonePointPreview?.zoneId === selectedZone.id;
+      const displayedPoints = isVertexDragging
+        ? zonePointPreview.points
+        : selectedZone.points;
+      const rows: InfoRow[] = [
+        { label: 'Type', value: zoneKindLabels[selectedZone.kind] },
+        { label: 'Shape', value: selectedZone.smooth ? 'Spline' : 'Polygon' },
+        { label: 'Points', value: String(displayedPoints.length) },
+        { label: 'Area', value: `${polygonAreaM2(displayedPoints).toFixed(1)} m²` },
+      ];
+
+      if (isVertexDragging) {
+        const moved = displayedPoints[zonePointPreview.pointIndex];
+        if (moved) {
+          rows.push({
+            label: 'Point X / Y',
+            value: `${Math.round(moved.x)} / ${Math.round(moved.y)} cm`,
+          });
+        }
+      }
+
       return {
-        title: 'Selected zone',
-        rows: [
-          { label: 'Type', value: zoneKindLabels[selectedZone.kind] },
-          { label: 'Shape', value: selectedZone.smooth ? 'Spline' : 'Polygon' },
-          { label: 'Points', value: String(selectedZone.points.length) },
-          { label: 'Area', value: `${polygonAreaM2(selectedZone.points).toFixed(1)} m²` },
-        ],
+        title: isVertexDragging ? 'Move zone corner' : 'Selected zone',
+        rows,
+        hint: isVertexDragging ? 'Release to apply · Esc cancel' : undefined,
       };
     }
 
@@ -1324,7 +1389,7 @@ export default function PlanCanvas({
         onWheel={handleStageWheel}
         onMouseLeave={() => {
           setHoverPoint(null);
-          onCursorChange(null);
+          onCursorChange?.(null);
         }}
       >
         <Layer x={origin.x} y={origin.y}>
@@ -1365,13 +1430,16 @@ export default function PlanCanvas({
           {renderZones.map((zone) => {
             const isSelected = zoneEditingEnabled && selectedZoneIds.includes(zone.id);
             const isInteractive = zoneEditingEnabled && tool === 'select' && !spaceDown;
+            const previewPoints = zonePointPreview?.zoneId === zone.id
+              ? zonePointPreview.points
+              : zone.points;
 
             return (
               <Line
                 key={zone.id}
                 x={isSelected && groupDrag ? groupDrag.dx : 0}
                 y={isSelected && groupDrag ? groupDrag.dy : 0}
-                points={toPixels(zone.points)}
+                points={toPixels(previewPoints)}
                 closed
                 bezier={zone.smooth}
                 tension={zone.smooth ? 0.45 : 0}
@@ -1576,7 +1644,10 @@ export default function PlanCanvas({
             : null}
 
           {selectedZone && tool === 'select'
-            ? selectedZone.points.map((point, index) => (
+            ? (zonePointPreview?.zoneId === selectedZone.id
+              ? zonePointPreview.points
+              : selectedZone.points
+            ).map((point, index) => (
                 <Circle
                   key={`handle-${selectedZone.id}-${index}`}
                   x={point.x * pxPerCm + (groupDrag?.dx ?? 0)}
@@ -1596,8 +1667,9 @@ export default function PlanCanvas({
                   }}
                   onDragStart={(event) => {
                     event.cancelBubble = true;
+                    vertexDragNodeRef.current = event.target;
                   }}
-                  onDragEnd={(event) => {
+                  onDragMove={(event) => {
                     event.cancelBubble = true;
                     const next = snap(
                       clampPoint({
@@ -1605,6 +1677,37 @@ export default function PlanCanvas({
                         y: event.target.y() / pxPerCm,
                       }),
                     );
+                    event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
+                    setZonePointPreview({
+                      zoneId: selectedZone.id,
+                      pointIndex: index,
+                      points: selectedZone.points.map((entry, entryIndex) =>
+                        entryIndex === index ? next : entry,
+                      ),
+                    });
+                  }}
+                  onDragEnd={(event) => {
+                    event.cancelBubble = true;
+                    const cancelled = cancelZonePointDragRef.current;
+                    cancelZonePointDragRef.current = false;
+                    vertexDragNodeRef.current = null;
+                    const next = snap(
+                      clampPoint({
+                        x: event.target.x() / pxPerCm,
+                        y: event.target.y() / pxPerCm,
+                      }),
+                    );
+                    setZonePointPreview(null);
+
+                    if (cancelled) {
+                      const original = selectedZone.points[index] ?? next;
+                      event.target.position({
+                        x: original.x * pxPerCm,
+                        y: original.y * pxPerCm,
+                      });
+                      return;
+                    }
+
                     event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
                     updateZonePoint(selectedZone.id, index, next);
                   }}
