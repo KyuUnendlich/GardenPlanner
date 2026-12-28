@@ -16,6 +16,7 @@ import {
   Maximize2,
   PenTool,
   Redo2,
+  RefreshCw,
   Save,
   Sprout,
   Square,
@@ -29,6 +30,7 @@ import { getZoneCombineStaticIssue } from '../lib/zoneGeometry';
 import { useEditorStore } from '../store/useEditorStore';
 import { useGardenStore } from '../store/useGardenStore';
 import { usePlantStore } from '../store/usePlantStore';
+import { useUpdateStore } from '../store/useUpdateStore';
 import type { DrawingTool } from '../types/garden';
 
 type IconButtonProps = {
@@ -114,6 +116,11 @@ export default function Toolbar({
   const canUndo = useGardenStore((state) => state.past.length > 0);
   const canRedo = useGardenStore((state) => state.future.length > 0);
   const species = usePlantStore((state) => state.species);
+  const updateChecking = useUpdateStore((state) => state.status === 'checking');
+  const updateBusy = useUpdateStore(
+    (state) => state.status === 'downloading' || state.status === 'installing',
+  );
+  const checkForUpdates = useUpdateStore((state) => state.checkForUpdates);
 
   const viewMode = useEditorStore((state) => state.viewMode);
   const setViewMode = useEditorStore((state) => state.setViewMode);
@@ -225,6 +232,13 @@ export default function Toolbar({
         </span>
         <IconButton label="Save plan to app library" tone="save" disabled={busy} onClick={onSave}>
           <Save size={18} />
+        </IconButton>
+        <IconButton
+          label="Check for updates"
+          disabled={updateChecking || updateBusy}
+          onClick={() => void checkForUpdates(true)}
+        >
+          <RefreshCw size={18} className={updateChecking ? 'icon-spin' : undefined} />
         </IconButton>
       </div>
 

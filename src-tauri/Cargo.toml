@@ -1,6 +1,6 @@
 [package]
 name = "garden-planner"
-version = "0.1.0"
+version = "0.1.1"
 description = "Desktop garden planning application"
 edition = "2021"
 rust-version = "1.90"
@@ -18,7 +18,9 @@ bg-removal = { path = "../background_removal_tool" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
+tauri-plugin-process = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-updater = "2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

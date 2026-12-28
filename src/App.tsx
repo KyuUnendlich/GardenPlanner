@@ -5,6 +5,7 @@ import PlantDatabase from './components/PlantDatabase';
 import PlanSidebar from './components/PlanSidebar';
 import SavedPlansBrowser from './components/SavedPlansBrowser';
 import TemplateBrowser from './components/TemplateBrowser';
+import UpdatePrompt from './components/UpdatePrompt';
 import Toolbar from './components/Toolbar';
 import { createId } from './lib/id';
 import {
@@ -19,6 +20,7 @@ import type { PlanSummary } from './lib/planRepository';
 import { useEditorStore } from './store/useEditorStore';
 import { useGardenStore } from './store/useGardenStore';
 import { usePlantStore } from './store/usePlantStore';
+import { useUpdateStore } from './store/useUpdateStore';
 import { useTemplateStore } from './store/useTemplateStore';
 import type { GardenPlan, PlanTemplate } from './types/garden';
 
@@ -71,6 +73,14 @@ export default function App() {
       }
     })();
   }, [loadSpecies, loadTemplates]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void useUpdateStore.getState().checkForUpdates(false);
+    }, 2000);
+
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!actionMessage) {
@@ -335,6 +345,8 @@ export default function App() {
             />
           )
         : null}
+
+      <UpdatePrompt />
     </main>
   );
 }

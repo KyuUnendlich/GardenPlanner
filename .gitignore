@@ -5,3 +5,5 @@ target
 *.log
 src-tauri/gen
 .vs
+*.key
+*.key.pub

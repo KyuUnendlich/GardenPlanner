@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "GardenPlanner",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.gardenplanner.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "resources": {
       "../background_removal_tool/models/u2netp.onnx": "models/u2netp.onnx"
     },
@@ -43,6 +44,15 @@
   "plugins": {
     "sql": {
       "preload": ["sqlite:garden-planner.db"]
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMwNDdBQzMwRjE1MjYwNDUKUldSRllGTHhNS3hITVBDSE5FUGF4QWcxUCs3UEdwVlpiNzdiamVIV2VKNUJnMDdjT1JQaWR2WnQK",
+      "endpoints": [
+        "https://github.com/KyuUnendlich/GardenPlanner/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

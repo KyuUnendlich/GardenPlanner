@@ -415,6 +415,100 @@ button:disabled {
   pointer-events: none;
 }
 
+.update-backdrop {
+  z-index: 60;
+}
+
+.update-modal {
+  width: min(520px, 94vw);
+}
+
+.update-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  font-size: 12px;
+  color: #2f3d32;
+}
+
+.update-body p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.update-body .form-actions {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.update-notes {
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  padding: 10px 12px;
+  border: 1px solid #ccd8ca;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #263529;
+}
+
+.update-hint {
+  color: #5a6b5c;
+  font-size: 11.5px;
+}
+
+.update-error-text {
+  color: #a1322b;
+}
+
+.update-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #dfe8dd;
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  background: #5b9468;
+  transition: width 0.15s ease-out;
+}
+
+.update-progress-fill.indeterminate {
+  width: 35%;
+  animation: update-progress-slide 1.2s ease-in-out infinite;
+}
+
+.update-progress-label {
+  font-size: 11.5px;
+  color: #4c5e50;
+}
+
+@keyframes update-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.icon-spin {
+  animation: icon-spin-rotate 1s linear infinite;
+}
+
+@keyframes icon-spin-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .inspector {
   min-height: 0;
   padding: 10px 12px;
