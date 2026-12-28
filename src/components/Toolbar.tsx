@@ -12,12 +12,15 @@ import {
   Leaf,
   Lock,
   Magnet,
+  Maximize2,
   PenTool,
+  Redo2,
   Save,
   Sprout,
   Square,
   Trash,
   Type,
+  Undo2,
   X,
 } from 'lucide-react';
 import PlantPicker from './PlantPicker';
@@ -77,6 +80,7 @@ type ToolbarProps = {
   onOpenPlants: () => void;
   onSave: () => void;
   onNew: () => void;
+  onFitView: () => void;
 };
 
 const tools: Array<{ id: DrawingTool; label: string; icon: ReactNode }> = [
@@ -95,14 +99,18 @@ export default function Toolbar({
   onOpenPlants,
   onSave,
   onNew,
+  onFitView,
 }: ToolbarProps) {
   const savedPlansAnchorRef = useRef<HTMLSpanElement>(null);
   const plantPickerAnchorRef = useRef<HTMLButtonElement>(null);
   const [showPlantPicker, setShowPlantPicker] = useState(false);
   const [plantPickerAnchor, setPlantPickerAnchor] = useState<{ left: number; top: number } | null>(null);
   const plan = useGardenStore((state) => state.plan);
-  const deleteZone = useGardenStore((state) => state.deleteZone);
-  const deletePlant = useGardenStore((state) => state.deletePlant);
+  const deleteItems = useGardenStore((state) => state.deleteItems);
+  const undo = useGardenStore((state) => state.undo);
+  const redo = useGardenStore((state) => state.redo);
+  const canUndo = useGardenStore((state) => state.past.length > 0);
+  const canRedo = useGardenStore((state) => state.future.length > 0);
   const species = usePlantStore((state) => state.species);
 
   const viewMode = useEditorStore((state) => state.viewMode);
@@ -117,10 +125,9 @@ export default function Toolbar({
   const setShowPlantNames = useEditorStore((state) => state.setShowPlantNames);
   const zoneEditingEnabled = useEditorStore((state) => state.zoneEditingEnabled);
   const setZoneEditingEnabled = useEditorStore((state) => state.setZoneEditingEnabled);
-  const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
-  const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
-  const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
-  const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
+  const selectedZoneIds = useEditorStore((state) => state.selectedZoneIds);
+  const selectedPlantIds = useEditorStore((state) => state.selectedPlantIds);
+  const clearSelection = useEditorStore((state) => state.clearSelection);
   const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
   const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
   const draftPoints = useEditorStore((state) => state.draftPoints);
@@ -131,26 +138,28 @@ export default function Toolbar({
   const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
   const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
 
-  const hasSelectedZone = zoneEditingEnabled && plan.zones.some((zone) => zone.id === selectedZoneId);
-  const hasSelectedPlant = plan.plants.some((plant) => plant.id === selectedPlantId);
+  const validZoneIds = zoneEditingEnabled
+    ? selectedZoneIds.filter((id) => plan.zones.some((zone) => zone.id === id))
+    : [];
+  const validPlantIds = selectedPlantIds.filter((id) =>
+    plan.plants.some((plant) => plant.id === id),
+  );
+  const hasSelection = validZoneIds.length > 0 || validPlantIds.length > 0;
   const hasDraft = draftPoints.length > 0;
   const canFinishDraft = draftPoints.length >= 3;
-  const canPaste = Boolean(clipboard) && (clipboard?.kind === 'plant' || zoneEditingEnabled);
+  const canPaste = Boolean(
+    clipboard
+      && (clipboard.plants.length > 0 || (zoneEditingEnabled && clipboard.zones.length > 0)),
+  );
   const selectedSpeciesName = species.find((record) => record.id === selectedSpeciesId)?.name ?? '';
 
   function handleDeleteSelected() {
-    if (selectedPlantId && hasSelectedPlant) {
-      deletePlant(selectedPlantId);
-      setSelectedPlantId(null);
+    if (!hasSelection) {
       return;
     }
 
-    if (!zoneEditingEnabled || !selectedZoneId) {
-      return;
-    }
-
-    deleteZone(selectedZoneId);
-    setSelectedZoneId(null);
+    deleteItems(validZoneIds, validPlantIds);
+    clearSelection();
   }
 
   function handleOpenSavedPlans() {
@@ -208,7 +217,11 @@ export default function Toolbar({
         <IconButton label="Save plan to app library" tone="save" disabled={busy} onClick={onSave}>
           <Save size={18} />
         </IconButton>
-        <span className="toolbar-separator" />
+      </div>
+
+      <span className="toolbar-separator" />
+
+      <div className="toolbar-group">
         <IconButton label="Plant database" disabled={busy} onClick={onOpenPlants}>
           <Leaf size={18} />
         </IconButton>
@@ -249,7 +262,7 @@ export default function Toolbar({
         </IconButton>
         <IconButton
           label="Copy selected (Ctrl+C)"
-          disabled={!hasSelectedZone && !hasSelectedPlant}
+          disabled={!hasSelection}
           onClick={copySelection}
         >
           <Copy size={18} />
@@ -259,18 +272,29 @@ export default function Toolbar({
         </IconButton>
         <IconButton
           label="Duplicate selected (Ctrl+D)"
-          disabled={!hasSelectedZone && !hasSelectedPlant}
+          disabled={!hasSelection}
           onClick={duplicateSelection}
         >
           <Layers size={18} />
         </IconButton>
         <IconButton
-          label="Delete selected"
+          label="Delete selected (Del)"
           tone="danger"
-          disabled={!hasSelectedZone && !hasSelectedPlant}
+          disabled={!hasSelection}
           onClick={handleDeleteSelected}
         >
           <Trash size={18} />
+        </IconButton>
+      </div>
+
+      <span className="toolbar-separator" />
+
+      <div className="toolbar-group">
+        <IconButton label="Undo (Ctrl+Z)" disabled={busy || !canUndo} onClick={undo}>
+          <Undo2 size={18} />
+        </IconButton>
+        <IconButton label="Redo (Ctrl+Y)" disabled={busy || !canRedo} onClick={redo}>
+          <Redo2 size={18} />
         </IconButton>
       </div>
 
@@ -296,6 +320,13 @@ export default function Toolbar({
           onClick={() => setZoneEditingEnabled(!zoneEditingEnabled)}
         >
           <Lock size={18} />
+        </IconButton>
+        <IconButton
+          label="Fit view to screen"
+          disabled={viewMode !== '2d'}
+          onClick={onFitView}
+        >
+          <Maximize2 size={18} />
         </IconButton>
       </div>
 

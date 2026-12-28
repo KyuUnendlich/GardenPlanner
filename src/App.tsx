@@ -40,6 +40,7 @@ export default function App() {
   const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
 
   const [zoom, setZoom] = useState(1);
+  const [fitViewRequest, setFitViewRequest] = useState(0);
   const [cursorPoint, setCursorPoint] = useState<Point | null>(null);
   const [savedPlans, setSavedPlans] = useState<PlanSummary[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState('');
@@ -261,13 +262,21 @@ export default function App() {
         onOpenPlants={() => setShowPlantDatabase(true)}
         onSave={() => void handleSave()}
         onNew={handleNew}
+        onFitView={() => setFitViewRequest((value) => value + 1)}
       />
 
       <section className="editor-body">
         <div className="canvas-column">
           {viewMode === '3d'
             ? <Plan3DView />
-            : <PlanCanvas zoom={zoom} onZoomChange={setZoom} onCursorChange={setCursorPoint} />}
+            : (
+                <PlanCanvas
+                  zoom={zoom}
+                  onZoomChange={setZoom}
+                  onCursorChange={setCursorPoint}
+                  fitViewRequest={fitViewRequest}
+                />
+              )}
           <footer className="status-bar">
             <span>
               {viewMode === '3d'

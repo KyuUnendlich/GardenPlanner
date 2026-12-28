@@ -13,9 +13,10 @@ import type {
 } from '../types/garden';
 import { useGardenStore } from './useGardenStore';
 
-type EditorClipboard =
-  | { kind: 'plant'; plant: PlantInstance }
-  | { kind: 'zone'; zone: Zone };
+type EditorClipboard = {
+  plants: PlantInstance[];
+  zones: Zone[];
+};
 
 function isZoneTool(tool: DrawingTool): boolean {
   return tool === 'rectangle' || tool === 'polygon' || tool === 'spline';
@@ -33,8 +34,8 @@ type EditorState = {
   showPlantNames: boolean;
   zoneEditingEnabled: boolean;
   selectedHalfMonth: number | null;
-  selectedZoneId: string | null;
-  selectedPlantId: string | null;
+  selectedZoneIds: string[];
+  selectedPlantIds: string[];
   selectedSpeciesId: string | null;
   draftPoints: Point[];
   clipboard: EditorClipboard | null;
@@ -52,6 +53,12 @@ type EditorState = {
   setSelectedHalfMonth: (halfMonth: number | null) => void;
   setSelectedZoneId: (zoneId: string | null) => void;
   setSelectedPlantId: (plantId: string | null) => void;
+  setSelectedZoneIds: (zoneIds: string[]) => void;
+  setSelectedPlantIds: (plantIds: string[]) => void;
+  setSelection: (zoneIds: string[], plantIds: string[]) => void;
+  toggleZoneSelection: (zoneId: string) => void;
+  togglePlantSelection: (plantId: string) => void;
+  clearSelection: () => void;
   setSelectedSpeciesId: (speciesId: string | null) => void;
   addDraftPoint: (point: Point) => void;
   finishDraft: () => void;
@@ -86,8 +93,8 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   showPlantNames: true,
   zoneEditingEnabled: true,
   selectedHalfMonth: null,
-  selectedZoneId: null,
-  selectedPlantId: null,
+  selectedZoneIds: [],
+  selectedPlantIds: [],
   selectedSpeciesId: null,
   draftPoints: [],
   clipboard: null,
@@ -97,6 +104,8 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
       viewMode,
       draftPoints: viewMode === '3d' ? [] : state.draftPoints,
       tool: viewMode === '3d' ? 'select' : state.tool,
+      selectedZoneIds: viewMode === '3d' ? [] : state.selectedZoneIds,
+      selectedPlantIds: viewMode === '3d' ? [] : state.selectedPlantIds,
     })),
   setPlantDisplayMode: (plantDisplayMode) => set({ plantDisplayMode }),
   setTool: (tool) =>
@@ -106,8 +115,8 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
       return {
         tool: nextTool,
         draftPoints: [],
-        selectedZoneId: nextTool === 'select' ? state.selectedZoneId : null,
-        selectedPlantId: nextTool === 'select' ? state.selectedPlantId : null,
+        selectedZoneIds: nextTool === 'select' ? state.selectedZoneIds : [],
+        selectedPlantIds: nextTool === 'select' ? state.selectedPlantIds : [],
       };
     }),
   setZoneKind: (zoneKind) => set({ zoneKind }),
@@ -119,7 +128,7 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   setZoneEditingEnabled: (enabled) =>
     set((state) => ({
       zoneEditingEnabled: enabled,
-      selectedZoneId: enabled ? state.selectedZoneId : null,
+      selectedZoneIds: enabled ? state.selectedZoneIds : [],
       tool: enabled ? state.tool : isZoneTool(state.tool) ? 'select' : state.tool,
       draftPoints: enabled ? state.draftPoints : [],
     })),
@@ -130,15 +139,62 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
     }
 
     set((state) => ({
-      selectedZoneId,
-      selectedPlantId: selectedZoneId ? null : state.selectedPlantId,
+      selectedZoneIds: selectedZoneId ? [selectedZoneId] : [],
+      selectedPlantIds: selectedZoneId ? [] : state.selectedPlantIds,
     }));
   },
   setSelectedPlantId: (selectedPlantId) =>
     set((state) => ({
-      selectedPlantId,
-      selectedZoneId: selectedPlantId ? null : state.selectedZoneId,
+      selectedPlantIds: selectedPlantId ? [selectedPlantId] : [],
+      selectedZoneIds: selectedPlantId ? [] : state.selectedZoneIds,
     })),
+  setSelectedZoneIds: (selectedZoneIds) => {
+    if (!get().zoneEditingEnabled) {
+      set({ selectedZoneIds: [] });
+      return;
+    }
+
+    set((state) => ({
+      selectedZoneIds: Array.from(new Set(selectedZoneIds)),
+      selectedPlantIds: selectedZoneIds.length === 0 ? [] : state.selectedPlantIds,
+    }));
+  },
+  setSelectedPlantIds: (selectedPlantIds) =>
+    set((state) => ({
+      selectedPlantIds: Array.from(new Set(selectedPlantIds)),
+      selectedZoneIds: selectedPlantIds.length === 0 ? [] : state.selectedZoneIds,
+    })),
+  setSelection: (zoneIds, plantIds) =>
+    set((state) => ({
+      selectedZoneIds: state.zoneEditingEnabled ? Array.from(new Set(zoneIds)) : [],
+      selectedPlantIds: Array.from(new Set(plantIds)),
+    })),
+  toggleZoneSelection: (zoneId) => {
+    if (!get().zoneEditingEnabled) {
+      return;
+    }
+
+    set((state) => {
+      const exists = state.selectedZoneIds.includes(zoneId);
+
+      return {
+        selectedZoneIds: exists
+          ? state.selectedZoneIds.filter((id) => id !== zoneId)
+          : [...state.selectedZoneIds, zoneId],
+      };
+    });
+  },
+  togglePlantSelection: (plantId) =>
+    set((state) => {
+      const exists = state.selectedPlantIds.includes(plantId);
+
+      return {
+        selectedPlantIds: exists
+          ? state.selectedPlantIds.filter((id) => id !== plantId)
+          : [...state.selectedPlantIds, plantId],
+      };
+    }),
+  clearSelection: () => set({ selectedZoneIds: [], selectedPlantIds: [] }),
   setSelectedSpeciesId: (selectedSpeciesId) => set({ selectedSpeciesId }),
   addDraftPoint: (point) =>
     set((state) => ({
@@ -162,83 +218,70 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
     set({
       draftPoints: [],
       tool: 'select',
-      selectedZoneId: zone.id,
-      selectedPlantId: null,
+      selectedZoneIds: [zone.id],
+      selectedPlantIds: [],
     });
   },
   cancelDraft: () => set({ draftPoints: [] }),
   copySelection: () => {
-    const { selectedPlantId, selectedZoneId, zoneEditingEnabled } = get();
+    const { selectedPlantIds, selectedZoneIds, zoneEditingEnabled } = get();
     const plan = useGardenStore.getState().plan;
-    const plant = plan.plants.find((entry) => entry.id === selectedPlantId);
+    const plants = plan.plants
+      .filter((entry) => selectedPlantIds.includes(entry.id))
+      .map((plant) => ({ ...plant }));
+    const zones = zoneEditingEnabled
+      ? plan.zones
+          .filter((entry) => selectedZoneIds.includes(entry.id))
+          .map((zone) => ({
+            ...zone,
+            points: zone.points.map((point) => ({ ...point })),
+          }))
+      : [];
 
-    if (plant) {
-      set({
-        clipboard: { kind: 'plant', plant: { ...plant } },
-        pasteCount: 0,
-      });
+    if (plants.length === 0 && zones.length === 0) {
       return;
     }
 
-    const zone = zoneEditingEnabled
-      ? plan.zones.find((entry) => entry.id === selectedZoneId)
-      : null;
-
-    if (zone) {
-      set({
-        clipboard: {
-          kind: 'zone',
-          zone: {
-            ...zone,
-            points: zone.points.map((point) => ({ ...point })),
-          },
-        },
-        pasteCount: 0,
-      });
-    }
+    set({
+      clipboard: { plants, zones },
+      pasteCount: 0,
+    });
   },
   pasteClipboard: () => {
     const { clipboard, pasteCount, gridSizeCm, zoneEditingEnabled } = get();
 
-    if (!clipboard || (clipboard.kind === 'zone' && !zoneEditingEnabled)) {
+    if (!clipboard) {
       return;
     }
 
     const offset = (pasteCount + 1) * Math.max(10, gridSizeCm);
+    const zones: Zone[] = zoneEditingEnabled
+      ? clipboard.zones.map((zone) => ({
+          ...zone,
+          id: createId('zone'),
+          points: zone.points.map((point) => ({
+            x: point.x + offset,
+            y: point.y + offset,
+          })),
+        }))
+      : [];
+    const plants: PlantInstance[] = clipboard.plants.map((plant) => ({
+      ...plant,
+      id: createId('plant-instance'),
+      xCm: plant.xCm + offset,
+      yCm: plant.yCm + offset,
+    }));
 
-    if (clipboard.kind === 'plant') {
-      const plant: PlantInstance = {
-        ...clipboard.plant,
-        id: createId('plant-instance'),
-        xCm: clipboard.plant.xCm + offset,
-        yCm: clipboard.plant.yCm + offset,
-      };
-
-      useGardenStore.getState().addPlant(plant);
-      set({
-        pasteCount: pasteCount + 1,
-        tool: 'select',
-        selectedPlantId: plant.id,
-        selectedZoneId: null,
-      });
+    if (zones.length === 0 && plants.length === 0) {
       return;
     }
 
-    const zone: Zone = {
-      ...clipboard.zone,
-      id: createId('zone'),
-      points: clipboard.zone.points.map((point) => ({
-        x: point.x + offset,
-        y: point.y + offset,
-      })),
-    };
-
-    useGardenStore.getState().addZone(zone);
+    useGardenStore.getState().addItems(zones, plants);
     set({
       pasteCount: pasteCount + 1,
       tool: 'select',
-      selectedZoneId: zone.id,
-      selectedPlantId: null,
+      selectedZoneIds: zones.map((zone) => zone.id),
+      selectedPlantIds: plants.map((plant) => plant.id),
     });
   },
   duplicateSelection: () => {

@@ -44,10 +44,14 @@ type GardenState = {
   setPlanName: (name: string) => void;
   setGardenSize: (widthCm: number, heightCm: number) => void;
   addZone: (zone: Zone) => void;
+  addItems: (zones: Zone[], plants: PlantInstance[]) => void;
   updateZone: (zoneId: string, patch: Partial<Omit<Zone, 'id'>>) => void;
+  updateZones: (zoneIds: string[], patch: Partial<Omit<Zone, 'id'>>) => void;
   updateZonePoint: (zoneId: string, pointIndex: number, point: Point) => void;
   moveZone: (zoneId: string, dxCm: number, dyCm: number) => void;
+  moveItems: (zoneIds: string[], plantIds: string[], dxCm: number, dyCm: number) => void;
   deleteZone: (zoneId: string) => void;
+  deleteItems: (zoneIds: string[], plantIds: string[]) => void;
   addPlant: (plant: PlantInstance) => void;
   updatePlant: (plantId: string, patch: Partial<Omit<PlantInstance, 'id'>>) => void;
   deletePlant: (plantId: string) => void;
@@ -98,6 +102,18 @@ export const useGardenStore = create<GardenState>((set, get) => {
         ...plan,
         zones: [...plan.zones, zone],
       })),
+    addItems: (zones, plants) =>
+      commit((plan) => {
+        if (zones.length === 0 && plants.length === 0) {
+          return plan;
+        }
+
+        return {
+          ...plan,
+          zones: [...plan.zones, ...zones],
+          plants: [...plan.plants, ...plants],
+        };
+      }),
     updateZone: (zoneId, patch) =>
       commit((plan) => ({
         ...plan,
@@ -110,6 +126,18 @@ export const useGardenStore = create<GardenState>((set, get) => {
             : zone,
         ),
       })),
+    updateZones: (zoneIds, patch) =>
+      commit((plan) => {
+        if (zoneIds.length === 0) {
+          return plan;
+        }
+
+        const ids = new Set(zoneIds);
+        return {
+          ...plan,
+          zones: plan.zones.map((zone) => (ids.has(zone.id) ? { ...zone, ...patch } : zone)),
+        };
+      }),
     updateZonePoint: (zoneId, pointIndex, point) =>
       commit((plan) => ({
         ...plan,
@@ -139,11 +167,52 @@ export const useGardenStore = create<GardenState>((set, get) => {
             : zone,
         ),
       })),
+    moveItems: (zoneIds, plantIds, dxCm, dyCm) =>
+      commit((plan) => {
+        if ((zoneIds.length === 0 && plantIds.length === 0) || (dxCm === 0 && dyCm === 0)) {
+          return plan;
+        }
+
+        const zonesToMove = new Set(zoneIds);
+        const plantsToMove = new Set(plantIds);
+
+        return {
+          ...plan,
+          zones: plan.zones.map((zone) =>
+            zonesToMove.has(zone.id)
+              ? {
+                  ...zone,
+                  points: zone.points.map((point) => ({ x: point.x + dxCm, y: point.y + dyCm })),
+                }
+              : zone,
+          ),
+          plants: plan.plants.map((plant) =>
+            plantsToMove.has(plant.id)
+              ? { ...plant, xCm: plant.xCm + dxCm, yCm: plant.yCm + dyCm }
+              : plant,
+          ),
+        };
+      }),
     deleteZone: (zoneId) =>
       commit((plan) => ({
         ...plan,
         zones: plan.zones.filter((zone) => zone.id !== zoneId),
       })),
+    deleteItems: (zoneIds, plantIds) =>
+      commit((plan) => {
+        if (zoneIds.length === 0 && plantIds.length === 0) {
+          return plan;
+        }
+
+        const zonesToDelete = new Set(zoneIds);
+        const plantsToDelete = new Set(plantIds);
+
+        return {
+          ...plan,
+          zones: plan.zones.filter((zone) => !zonesToDelete.has(zone.id)),
+          plants: plan.plants.filter((plant) => !plantsToDelete.has(plant.id)),
+        };
+      }),
     addPlant: (plant) =>
       commit((plan) => ({
         ...plan,

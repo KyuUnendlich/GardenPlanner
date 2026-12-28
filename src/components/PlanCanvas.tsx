@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { KonvaEventObject } from 'konva/lib/Node';
-import { Circle, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import type { Stage as KonvaStage } from 'konva/lib/Stage';
+import { Circle, Label, Layer, Line, Rect, Stage, Tag, Text } from 'react-konva';
 import { approximateCoverageM2, getBloomingPlants, halfMonthLabel } from '../lib/bloom';
 import { createId } from '../lib/id';
 import { useEditorStore } from '../store/useEditorStore';
@@ -16,6 +17,30 @@ const zoneColors: Record<ZoneKind, string> = {
   water: '#79b8d6',
   paved: '#b9b7af',
   inaccessible: '#8e9491',
+};
+
+const zoneKindLabels: Record<ZoneKind, string> = {
+  grass: 'Grass / lawn',
+  flowerbed: 'Flower bed',
+  path: 'Path',
+  soil: 'Soil',
+  water: 'Water',
+  paved: 'Paved',
+  inaccessible: 'Inaccessible',
+};
+
+type OverlayLabel = {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  active?: boolean;
+  alignRight?: boolean;
+};
+
+type InfoRow = {
+  label: string;
+  value: string;
 };
 
 function getPlantLabelColor(color: string): string {
@@ -56,21 +81,106 @@ function getGridStroke(color: string, opacity: number): string {
   return opacity <= 1 ? color : darkenHex(color, Math.min(0.5, (opacity - 1) * 0.5));
 }
 
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function formatCm(value: number): string {
+  return String(Math.round(value * 10) / 10);
+}
+
+function formatSignedCm(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return `${rounded > 0 ? '+' : ''}${formatCm(rounded)} cm`;
+}
+
+function segmentLengthCm(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function segmentAngleDeg(a: Point, b: Point): number {
+  const deg = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
+  return ((deg % 360) + 360) % 360;
+}
+
+function polygonAreaM2(points: Point[]): number {
+  if (points.length < 3) {
+    return 0;
+  }
+
+  let sum = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    sum += current.x * next.y - next.x * current.y;
+  }
+
+  return Math.abs(sum) / 20000;
+}
+
+function centroid(points: Point[]): Point {
+  if (points.length === 0) {
+    return { x: 0, y: 0 };
+  }
+
+  const sum = points.reduce(
+    (acc, point) => ({ x: acc.x + point.x, y: acc.y + point.y }),
+    { x: 0, y: 0 },
+  );
+
+  return { x: sum.x / points.length, y: sum.y / points.length };
+}
+
+function isPointInPolygon(point: Point, polygon: Point[]): boolean {
+  if (polygon.length < 3) {
+    return false;
+  }
+
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const pi = polygon[i];
+    const pj = polygon[j];
+    const intersects = pi.y > point.y !== pj.y > point.y
+      && point.x < ((pj.x - pi.x) * (point.y - pi.y)) / (pj.y - pi.y) + pi.x;
+
+    if (intersects) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  return Boolean(
+    target instanceof HTMLInputElement
+      || target instanceof HTMLSelectElement
+      || target instanceof HTMLTextAreaElement
+      || (target instanceof HTMLElement && target.isContentEditable)
+      || document.querySelector('.modal-backdrop'),
+  );
+}
+
 type PlanCanvasProps = {
   zoom: number;
   onZoomChange: (value: number) => void;
   onCursorChange: (point: Point | null) => void;
+  fitViewRequest: number;
 };
 
-export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanCanvasProps) {
+export default function PlanCanvas({
+  zoom,
+  onZoomChange,
+  onCursorChange,
+  fitViewRequest,
+}: PlanCanvasProps) {
   const plan = useGardenStore((state) => state.plan);
   const addZone = useGardenStore((state) => state.addZone);
   const updateZonePoint = useGardenStore((state) => state.updateZonePoint);
-  const moveZone = useGardenStore((state) => state.moveZone);
-  const deleteZone = useGardenStore((state) => state.deleteZone);
+  const moveItems = useGardenStore((state) => state.moveItems);
+  const deleteItems = useGardenStore((state) => state.deleteItems);
   const addPlant = useGardenStore((state) => state.addPlant);
   const updatePlant = useGardenStore((state) => state.updatePlant);
-  const deletePlant = useGardenStore((state) => state.deletePlant);
   const undo = useGardenStore((state) => state.undo);
   const redo = useGardenStore((state) => state.redo);
 
@@ -85,8 +195,8 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const showPlantNames = useEditorStore((state) => state.showPlantNames);
   const zoneEditingEnabled = useEditorStore((state) => state.zoneEditingEnabled);
   const selectedHalfMonth = useEditorStore((state) => state.selectedHalfMonth);
-  const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
-  const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
+  const selectedZoneIds = useEditorStore((state) => state.selectedZoneIds);
+  const selectedPlantIds = useEditorStore((state) => state.selectedPlantIds);
   const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
   const draftPoints = useEditorStore((state) => state.draftPoints);
   const addDraftPoint = useEditorStore((state) => state.addDraftPoint);
@@ -97,6 +207,7 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
+  const clearSelection = useEditorStore((state) => state.clearSelection);
   const setSelectedSpeciesId = useEditorStore((state) => state.setSelectedSpeciesId);
   const setTool = useEditorStore((state) => state.setTool);
 
@@ -105,10 +216,29 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
   const [hoverPoint, setHoverPoint] = useState<Point | null>(null);
   const [rectangleStart, setRectangleStart] = useState<Point | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [panStart, setPanStart] = useState<{ pointerX: number; pointerY: number; originX: number; originY: number } | null>(null);
-  const [zoneDragOffset, setZoneDragOffset] = useState<{ zoneId: string; dx: number; dy: number } | null>(null);
-  const [plantDragOffset, setPlantDragOffset] = useState<{ plantId: string; dx: number; dy: number } | null>(null);
-  const [plantRadiusPreview, setPlantRadiusPreview] = useState<{ plantId: string; radiusCm: number } | null>(null);
+  const [panStart, setPanStart] = useState<{
+    pointerX: number;
+    pointerY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+  const [marquee, setMarquee] = useState<{ start: Point; current: Point } | null>(null);
+  const [groupDrag, setGroupDrag] = useState<{ dx: number; dy: number } | null>(null);
+  const [plantRadiusPreview, setPlantRadiusPreview] = useState<{
+    plantId: string;
+    radiusCm: number;
+  } | null>(null);
+  const [spaceDown, setSpaceDown] = useState(false);
+
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickRef = useRef(false);
+  const spaceRef = useRef(false);
+  const panStartRef = useRef(panStart);
+  const marqueeRef = useRef(marquee);
+  const lastFitViewRequestRef = useRef(fitViewRequest);
+
+  panStartRef.current = panStart;
+  marqueeRef.current = marquee;
 
   useEffect(() => {
     const element = containerRef.current;
@@ -155,6 +285,32 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     y: baseOrigin.y + pan.y,
   };
 
+  useEffect(() => {
+    if (fitViewRequest === lastFitViewRequestRef.current) {
+      return;
+    }
+
+    lastFitViewRequestRef.current = fitViewRequest;
+    const marginPx = 56;
+    const availableWidth = Math.max(80, viewport.width - marginPx * 2);
+    const availableHeight = Math.max(80, viewport.height - marginPx * 2);
+    const nextZoom = Math.max(
+      0.4,
+      Math.min(
+        3,
+        Number(
+          Math.min(
+            availableWidth / (plan.widthCm * fitPxPerCm),
+            availableHeight / (plan.heightCm * fitPxPerCm),
+          ).toFixed(2),
+        ),
+      ),
+    );
+
+    setPan({ x: 0, y: 0 });
+    onZoomChange(nextZoom);
+  }, [fitViewRequest, viewport.width, viewport.height, plan.widthCm, plan.heightCm, fitPxPerCm, onZoomChange]);
+
   const gridXs = useMemo(() => {
     const values: number[] = [];
 
@@ -190,52 +346,205 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     };
   }
 
-  function getPointerCm(event: KonvaEventObject<MouseEvent>): Point {
-    const pointer = event.target.getStage()?.getPointerPosition();
-
-    if (!pointer) {
-      return { x: 0, y: 0 };
-    }
-
-    const raw = {
-      x: (pointer.x - origin.x) / pxPerCm,
-      y: (pointer.y - origin.y) / pxPerCm,
+  function clampPoint(point: Point): Point {
+    return {
+      x: Math.max(0, Math.min(plan.widthCm, point.x)),
+      y: Math.max(0, Math.min(plan.heightCm, point.y)),
     };
-
-    return snap({
-      x: Math.max(0, Math.min(plan.widthCm, raw.x)),
-      y: Math.max(0, Math.min(plan.heightCm, raw.y)),
-    });
   }
 
-  function handleDeleteSelection() {
-    if (selectedPlantId && plan.plants.some((plant) => plant.id === selectedPlantId)) {
-      deletePlant(selectedPlantId);
-      setSelectedPlantId(null);
+  function getRawPointerCm(stage: KonvaStage | null, viewOrigin = origin, viewPxPerCm = pxPerCm): Point | null {
+    const pointer = stage?.getPointerPosition();
+
+    if (!pointer) {
+      return null;
+    }
+
+    return {
+      x: (pointer.x - viewOrigin.x) / viewPxPerCm,
+      y: (pointer.y - viewOrigin.y) / viewPxPerCm,
+    };
+  }
+
+  function getSnappedPointerCm(
+    stage: KonvaStage | null,
+    viewOrigin = origin,
+    viewPxPerCm = pxPerCm,
+  ): Point {
+    const raw = getRawPointerCm(stage, viewOrigin, viewPxPerCm) ?? { x: 0, y: 0 };
+    return snap(clampPoint(raw));
+  }
+
+  function getValidSelectionIds() {
+    const state = useEditorStore.getState();
+    const zIds = zoneEditingEnabled
+      ? state.selectedZoneIds.filter((id) => plan.zones.some((zone) => zone.id === id))
+      : [];
+    const pIds = state.selectedPlantIds.filter((id) =>
+      plan.plants.some((plant) => plant.id === id),
+    );
+
+    return { zIds, pIds };
+  }
+
+  function computeGroupDeltaCm(
+    rawDxCm: number,
+    rawDyCm: number,
+    zoneIds: string[],
+    plantIds: string[],
+  ): Point {
+    const snapped = snap({ x: rawDxCm, y: rawDyCm });
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    for (const zone of plan.zones) {
+      if (!zoneIds.includes(zone.id)) {
+        continue;
+      }
+
+      for (const point of zone.points) {
+        minX = Math.min(minX, point.x);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
+      }
+    }
+
+    for (const plant of plan.plants) {
+      if (!plantIds.includes(plant.id)) {
+        continue;
+      }
+
+      minX = Math.min(minX, plant.xCm);
+      minY = Math.min(minY, plant.yCm);
+      maxX = Math.max(maxX, plant.xCm);
+      maxY = Math.max(maxY, plant.yCm);
+    }
+
+    let dx = snapped.x;
+    let dy = snapped.y;
+
+    if (Number.isFinite(minX)) {
+      const lowerX = -minX;
+      const upperX = plan.widthCm - maxX;
+      const lowerY = -minY;
+      const upperY = plan.heightCm - maxY;
+      dx = lowerX <= upperX ? Math.max(lowerX, Math.min(upperX, dx)) : 0;
+      dy = lowerY <= upperY ? Math.max(lowerY, Math.min(upperY, dy)) : 0;
+    }
+
+    return { x: round2(dx), y: round2(dy) };
+  }
+
+  function applyMarqueeSelection(area: { start: Point; current: Point }, additive: boolean) {
+    const currentPlan = useGardenStore.getState().plan;
+    const minX = Math.min(area.start.x, area.current.x);
+    const maxX = Math.max(area.start.x, area.current.x);
+    const minY = Math.min(area.start.y, area.current.y);
+    const maxY = Math.max(area.start.y, area.current.y);
+    const widthPxMarquee = (maxX - minX) * pxPerCm;
+    const heightPxMarquee = (maxY - minY) * pxPerCm;
+
+    if (Math.hypot(widthPxMarquee, heightPxMarquee) <= 4) {
       return;
     }
 
-    if (
-      zoneEditingEnabled
-      && selectedZoneId
-      && plan.zones.some((zone) => zone.id === selectedZoneId)
-    ) {
-      deleteZone(selectedZoneId);
-      setSelectedZoneId(null);
+    const inRect = (point: Point) =>
+      point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY;
+    const center = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+    const editor = useEditorStore.getState();
+
+    const hitZoneIds = editor.zoneEditingEnabled
+      ? currentPlan.zones
+          .filter(
+            (zone) =>
+              zone.points.some(inRect)
+              || inRect(centroid(zone.points))
+              || isPointInPolygon(center, zone.points),
+          )
+          .map((zone) => zone.id)
+      : [];
+    const hitPlantIds = currentPlan.plants
+      .filter((plant) => inRect({ x: plant.xCm, y: plant.yCm }))
+      .map((plant) => plant.id);
+
+    if (additive) {
+      editor.setSelection(
+        Array.from(new Set([...editor.selectedZoneIds, ...hitZoneIds])),
+        Array.from(new Set([...editor.selectedPlantIds, ...hitPlantIds])),
+      );
+    } else {
+      editor.setSelection(hitZoneIds, hitPlantIds);
     }
+  }
+
+  function handleDeleteSelection() {
+    const { zIds, pIds } = getValidSelectionIds();
+
+    if (zIds.length === 0 && pIds.length === 0) {
+      return;
+    }
+
+    deleteItems(zIds, pIds);
+    clearSelection();
   }
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      const target = event.target;
+      if (isEditableTarget(event.target)) {
+        return;
+      }
 
-      if (
-        target instanceof HTMLInputElement
-        || target instanceof HTMLSelectElement
-        || target instanceof HTMLTextAreaElement
-        || (target instanceof HTMLElement && target.isContentEditable)
-        || document.querySelector('.modal-backdrop')
-      ) {
+      if (event.code === 'Space') {
+        event.preventDefault();
+        spaceRef.current = true;
+        setSpaceDown(true);
+      }
+    }
+
+    function handleKeyUp(event: KeyboardEvent) {
+      if (event.code === 'Space') {
+        spaceRef.current = false;
+        setSpaceDown(false);
+      }
+    }
+
+    function handleBlur() {
+      spaceRef.current = false;
+      setSpaceDown(false);
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleWindowMouseUp(event: MouseEvent) {
+      if (panStartRef.current) {
+        setPanStart(null);
+      }
+
+      if (marqueeRef.current) {
+        applyMarqueeSelection(marqueeRef.current, event.shiftKey);
+        setMarquee(null);
+      }
+    }
+
+    window.addEventListener('mouseup', handleWindowMouseUp);
+    return () => window.removeEventListener('mouseup', handleWindowMouseUp);
+  });
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (isEditableTarget(event.target)) {
         return;
       }
 
@@ -285,7 +594,9 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       if (event.key === 'Escape') {
         cancelDraft();
         setRectangleStart(null);
-        setPlantDragOffset(null);
+        setGroupDrag(null);
+        setMarquee(null);
+        setPanStart(null);
         setPlantRadiusPreview(null);
 
         setSelectedSpeciesId(null);
@@ -310,22 +621,25 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
     redo,
     plan,
     zoneEditingEnabled,
-    deletePlant,
-    deleteZone,
-    selectedPlantId,
-    selectedZoneId,
-    selectedSpeciesId,
-    tool,
-    setSelectedPlantId,
-    setSelectedZoneId,
+    deleteItems,
+    selectedPlantIds,
+    selectedZoneIds,
     setSelectedSpeciesId,
     setTool,
+    clearSelection,
   ]);
 
   function handleStageClick(event: KonvaEventObject<MouseEvent>) {
+    const suppressed = suppressClickRef.current;
+    suppressClickRef.current = false;
+
+    if (event.evt.button !== 0 || suppressed) {
+      return;
+    }
+
     if (tool === 'plant') {
       if (selectedSpecies) {
-        const point = getPointerCm(event);
+        const point = getSnappedPointerCm(event.target.getStage());
         const plant: PlantInstance = {
           id: createId('plant-instance'),
           speciesId: selectedSpecies.id,
@@ -345,29 +659,34 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
 
     if (tool === 'polygon' || tool === 'spline') {
       if (zoneEditingEnabled) {
-        addDraftPoint(getPointerCm(event));
+        addDraftPoint(getSnappedPointerCm(event.target.getStage()));
       }
 
       return;
     }
 
     if (tool === 'select' && event.target === event.target.getStage()) {
-      setSelectedZoneId(null);
-      setSelectedPlantId(null);
+      if (!event.evt.shiftKey) {
+        clearSelection();
+      }
     }
   }
 
   function handleStageMouseDown(event: KonvaEventObject<MouseEvent>) {
-    if (tool === 'rectangle') {
-      if (zoneEditingEnabled) {
-        setRectangleStart(getPointerCm(event));
-      }
+    const stage = event.target.getStage();
+    const pointer = stage?.getPointerPosition();
 
-      return;
+    suppressClickRef.current = false;
+    if (pointer) {
+      pointerDownRef.current = { x: pointer.x, y: pointer.y };
     }
 
-    if (tool === 'select' && event.target === event.target.getStage()) {
-      const pointer = event.target.getStage()?.getPointerPosition();
+    const wantsPan = event.evt.button === 1
+      || (event.evt.button === 0 && (spaceDown || spaceRef.current));
+
+    if (wantsPan) {
+      event.evt.preventDefault();
+      event.cancelBubble = true;
 
       if (pointer) {
         setPanStart({
@@ -377,57 +696,101 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
           originY: pan.y,
         });
       }
+
+      return;
     }
-  }
 
-  function handleStageMouseMove(event: KonvaEventObject<MouseEvent>) {
-    if (tool === 'select' && panStart) {
-      const pointer = event.target.getStage()?.getPointerPosition();
+    if (event.evt.button !== 0) {
+      return;
+    }
 
-      if (pointer) {
-        setPan({
-          x: panStart.originX + pointer.x - panStart.pointerX,
-          y: panStart.originY + pointer.y - panStart.pointerY,
-        });
+    if (tool === 'rectangle') {
+      if (zoneEditingEnabled) {
+        setRectangleStart(getSnappedPointerCm(stage));
       }
 
       return;
     }
 
-    const point = getPointerCm(event);
+    if (tool === 'select' && event.target === stage) {
+      const point = getRawPointerCm(stage);
+
+      if (point) {
+        setMarquee({ start: point, current: point });
+      }
+    }
+  }
+
+  function handleStageMouseMove(event: KonvaEventObject<MouseEvent>) {
+    const stage = event.target.getStage();
+    const pointer = stage?.getPointerPosition();
+
+    if (pointer && pointerDownRef.current) {
+      const moved = Math.hypot(
+        pointer.x - pointerDownRef.current.x,
+        pointer.y - pointerDownRef.current.y,
+      );
+
+      if (moved > 4) {
+        suppressClickRef.current = true;
+      }
+    }
+
+    if (panStart && pointer) {
+      const nextPan = {
+        x: panStart.originX + pointer.x - panStart.pointerX,
+        y: panStart.originY + pointer.y - panStart.pointerY,
+      };
+
+      setPan(nextPan);
+      const nextOrigin = { x: baseOrigin.x + nextPan.x, y: baseOrigin.y + nextPan.y };
+      const nextPoint = getSnappedPointerCm(stage, nextOrigin);
+      setHoverPoint(nextPoint);
+      onCursorChange(nextPoint);
+      return;
+    }
+
+    const point = getSnappedPointerCm(stage);
     setHoverPoint(point);
     onCursorChange(point);
+
+    if (marquee) {
+      const raw = getRawPointerCm(stage);
+
+      if (raw) {
+        setMarquee({ ...marquee, current: raw });
+      }
+    }
   }
 
   function handleStageMouseUp(event: KonvaEventObject<MouseEvent>) {
-    if (panStart) {
-      setPanStart(null);
-      return;
+    if (rectangleStart && tool === 'rectangle' && zoneEditingEnabled) {
+      const end = getSnappedPointerCm(event.target.getStage());
+      const minimumSide = Math.max(10, gridSizeCm);
+
+      if (
+        Math.abs(end.x - rectangleStart.x) >= minimumSide
+        && Math.abs(end.y - rectangleStart.y) >= minimumSide
+      ) {
+        const zone = {
+          id: createId('zone'),
+          kind: zoneKind,
+          smooth: false,
+          points: [
+            { x: rectangleStart.x, y: rectangleStart.y },
+            { x: end.x, y: rectangleStart.y },
+            { x: end.x, y: end.y },
+            { x: rectangleStart.x, y: end.y },
+          ],
+        };
+
+        addZone(zone);
+        setTool('select');
+        setSelectedZoneId(zone.id);
+      }
+
+      setRectangleStart(null);
     }
-
-    if (!zoneEditingEnabled || tool !== 'rectangle' || !rectangleStart) {
-      return;
-    }
-
-    const end = getPointerCm(event);
-    const minimumSide = Math.max(10, gridSizeCm);
-
-    if (Math.abs(end.x - rectangleStart.x) >= minimumSide && Math.abs(end.y - rectangleStart.y) >= minimumSide) {
-      addZone({
-        id: createId('zone'),
-        kind: zoneKind,
-        smooth: false,
-        points: [
-          { x: rectangleStart.x, y: rectangleStart.y },
-          { x: end.x, y: rectangleStart.y },
-          { x: end.x, y: end.y },
-          { x: rectangleStart.x, y: end.y },
-        ],
-      });
-      setTool('select');
-    }
-
-    setRectangleStart(null);
   }
 
   function handleStageWheel(event: KonvaEventObject<WheelEvent>) {
@@ -435,7 +798,8 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
 
     const factor = Math.exp(-event.evt.deltaY * 0.0015);
     const nextZoom = Math.max(0.4, Math.min(3, Number((zoom * factor).toFixed(2))));
-    const pointer = event.target.getStage()?.getPointerPosition();
+    const stage = event.target.getStage();
+    const pointer = stage?.getPointerPosition();
 
     if (pointer) {
       const cm = {
@@ -444,49 +808,149 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       };
       const nextBaseOrigin = getBaseOrigin(nextZoom);
       const nextPxPerCm = fitPxPerCm * nextZoom;
-
-      setPan({
+      const nextPan = {
         x: pointer.x - cm.x * nextPxPerCm - nextBaseOrigin.x,
         y: pointer.y - cm.y * nextPxPerCm - nextBaseOrigin.y,
-      });
+      };
+
+      setPan(nextPan);
+
+      const nextOrigin = {
+        x: nextBaseOrigin.x + nextPan.x,
+        y: nextBaseOrigin.y + nextPan.y,
+      };
+      const nextPoint = getSnappedPointerCm(stage, nextOrigin, nextPxPerCm);
+      setHoverPoint(nextPoint);
+      onCursorChange(nextPoint);
     }
 
     onZoomChange(nextZoom);
   }
 
-  function handleZoneDragEnd(zoneId: string, event: KonvaEventObject<DragEvent>) {
+  function handleZoneDragStart(zoneId: string, event: KonvaEventObject<DragEvent>) {
     event.cancelBubble = true;
-    setZoneDragOffset(null);
 
-    const rawDx = event.target.x() / pxPerCm;
-    const rawDy = event.target.y() / pxPerCm;
-    event.target.position({ x: 0, y: 0 });
-
-    if (rawDx === 0 && rawDy === 0) {
+    if (!zoneEditingEnabled || spaceRef.current) {
+      event.target.stopDrag();
       return;
     }
 
-    const delta = snap({ x: rawDx, y: rawDy });
-    moveZone(zoneId, delta.x, delta.y);
+    const state = useEditorStore.getState();
+    if (!state.selectedZoneIds.includes(zoneId)) {
+      state.setSelectedZoneId(zoneId);
+    }
+
+    setGroupDrag({ dx: 0, dy: 0 });
+  }
+
+  function handleZoneDragMove(event: KonvaEventObject<DragEvent>) {
+    event.cancelBubble = true;
+
+    if (!zoneEditingEnabled) {
+      return;
+    }
+
+    const { zIds, pIds } = getValidSelectionIds();
+    const delta = computeGroupDeltaCm(
+      event.target.x() / pxPerCm,
+      event.target.y() / pxPerCm,
+      zIds,
+      pIds,
+    );
+
+    event.target.position({ x: delta.x * pxPerCm, y: delta.y * pxPerCm });
+    setGroupDrag({ dx: delta.x * pxPerCm, dy: delta.y * pxPerCm });
+  }
+
+  function handleZoneDragEnd(event: KonvaEventObject<DragEvent>) {
+    event.cancelBubble = true;
+
+    const { zIds, pIds } = getValidSelectionIds();
+    const delta = computeGroupDeltaCm(
+      event.target.x() / pxPerCm,
+      event.target.y() / pxPerCm,
+      zIds,
+      pIds,
+    );
+
+    event.target.position({ x: 0, y: 0 });
+    setGroupDrag(null);
+
+    if (zoneEditingEnabled && (delta.x !== 0 || delta.y !== 0)) {
+      moveItems(zIds, pIds, delta.x, delta.y);
+    }
+  }
+
+  function handlePlantDragStart(plantId: string, event: KonvaEventObject<DragEvent>) {
+    event.cancelBubble = true;
+
+    if (spaceRef.current) {
+      event.target.stopDrag();
+      return;
+    }
+
+    const state = useEditorStore.getState();
+    if (!state.selectedPlantIds.includes(plantId)) {
+      state.setSelectedPlantId(plantId);
+    }
+
+    setGroupDrag({ dx: 0, dy: 0 });
+  }
+
+  function handlePlantDragMove(plant: PlantInstance, event: KonvaEventObject<DragEvent>) {
+    event.cancelBubble = true;
+
+    const { zIds, pIds } = getValidSelectionIds();
+    const delta = computeGroupDeltaCm(
+      (event.target.x() - plant.xCm * pxPerCm) / pxPerCm,
+      (event.target.y() - plant.yCm * pxPerCm) / pxPerCm,
+      zIds,
+      pIds,
+    );
+
+    event.target.position({
+      x: (plant.xCm + delta.x) * pxPerCm,
+      y: (plant.yCm + delta.y) * pxPerCm,
+    });
+    setGroupDrag({ dx: delta.x * pxPerCm, dy: delta.y * pxPerCm });
   }
 
   function handlePlantDragEnd(plant: PlantInstance, event: KonvaEventObject<DragEvent>) {
     event.cancelBubble = true;
-    setPlantDragOffset(null);
 
-    const raw = {
-      x: event.target.x() / pxPerCm,
-      y: event.target.y() / pxPerCm,
-    };
-    const next = snap({
-      x: Math.max(0, Math.min(plan.widthCm, raw.x)),
-      y: Math.max(0, Math.min(plan.heightCm, raw.y)),
+    const { zIds, pIds } = getValidSelectionIds();
+    const delta = computeGroupDeltaCm(
+      (event.target.x() - plant.xCm * pxPerCm) / pxPerCm,
+      (event.target.y() - plant.yCm * pxPerCm) / pxPerCm,
+      zIds,
+      pIds,
+    );
+
+    event.target.position({
+      x: (plant.xCm + delta.x) * pxPerCm,
+      y: (plant.yCm + delta.y) * pxPerCm,
     });
-    event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
+    setGroupDrag(null);
 
-    if (next.x !== plant.xCm || next.y !== plant.yCm) {
-      updatePlant(plant.id, { xCm: next.x, yCm: next.y });
+    if (delta.x !== 0 || delta.y !== 0) {
+      moveItems(zIds, pIds, delta.x, delta.y);
     }
+  }
+
+  function recordPointerDown(stage: KonvaStage | null) {
+    const pointer = stage?.getPointerPosition();
+    pointerDownRef.current = pointer ? { x: pointer.x, y: pointer.y } : null;
+  }
+
+  function isDragGestureClick(stage: KonvaStage | null): boolean {
+    const down = pointerDownRef.current;
+    const pointer = stage?.getPointerPosition();
+
+    if (!down || !pointer) {
+      return false;
+    }
+
+    return Math.hypot(pointer.x - down.x, pointer.y - down.y) > 4;
   }
 
   const speciesById = useMemo(
@@ -509,16 +973,25 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       ? '#aeb7ae'
       : selectedSpecies.color
     : '#d95f55';
-  const selectedZone = zoneEditingEnabled
-    ? plan.zones.find((zone) => zone.id === selectedZoneId) ?? null
+  const selectedZones = zoneEditingEnabled
+    ? plan.zones.filter((zone) => selectedZoneIds.includes(zone.id))
+    : [];
+  const selectedPlants = plan.plants.filter((plant) => selectedPlantIds.includes(plant.id));
+  const selectedZone = selectedZones.length === 1 && selectedPlants.length === 0
+    ? selectedZones[0]
     : null;
-  const selectedPlant = plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
-  const activePlantDrag = selectedPlant && plantDragOffset?.plantId === selectedPlant.id ? plantDragOffset : null;
+  const selectedPlant = selectedPlants.length === 1 && selectedZones.length === 0
+    ? selectedPlants[0]
+    : null;
   const activePlantRadius = selectedPlant && plantRadiusPreview?.plantId === selectedPlant.id
     ? Math.max(5, plantRadiusPreview.radiusCm)
     : selectedPlant?.radiusCm ?? 0;
-  const selectedPlantX = selectedPlant ? selectedPlant.xCm * pxPerCm + (activePlantDrag?.dx ?? 0) : 0;
-  const selectedPlantY = selectedPlant ? selectedPlant.yCm * pxPerCm + (activePlantDrag?.dy ?? 0) : 0;
+  const selectedPlantX = selectedPlant
+    ? selectedPlant.xCm * pxPerCm + (groupDrag?.dx ?? 0)
+    : 0;
+  const selectedPlantY = selectedPlant
+    ? selectedPlant.yCm * pxPerCm + (groupDrag?.dy ?? 0)
+    : 0;
   const selectedPlantRadiusPx = selectedPlant ? Math.max(3, activePlantRadius * pxPerCm) : 0;
   const draftPreviewPoints = hoverPoint ? [...draftPoints, hoverPoint] : draftPoints;
   const rectanglePreviewPoints = rectangleStart && hoverPoint
@@ -530,16 +1003,272 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
       ]
     : [];
 
+  const overlayLabels: OverlayLabel[] = [];
+  const pushSegmentLabel = (
+    id: string,
+    a: Point,
+    b: Point,
+    text: string,
+    active: boolean,
+    offsetPx = 18,
+  ) => {
+    const ax = a.x * pxPerCm + origin.x;
+    const ay = a.y * pxPerCm + origin.y;
+    const bx = b.x * pxPerCm + origin.x;
+    const by = b.y * pxPerCm + origin.y;
+    const lengthPx = Math.hypot(bx - ax, by - ay);
+
+    if (lengthPx < 18) {
+      return;
+    }
+
+    const nx = -(by - ay) / lengthPx;
+    const ny = (bx - ax) / lengthPx;
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+
+    overlayLabels.push({
+      id,
+      x: mx + nx * offsetPx,
+      y: my + ny * offsetPx,
+      text,
+      active,
+    });
+  };
+
+  for (let index = 0; index < draftPoints.length - 1; index += 1) {
+    const a = draftPoints[index];
+    const b = draftPoints[index + 1];
+    pushSegmentLabel(
+      `draft-segment-${index}`,
+      a,
+      b,
+      `${Math.round(segmentLengthCm(a, b))} cm`,
+      false,
+    );
+  }
+
+  if (draftPoints.length > 0 && hoverPoint) {
+    const last = draftPoints[draftPoints.length - 1];
+    const length = segmentLengthCm(last, hoverPoint);
+    const angle = segmentAngleDeg(last, hoverPoint);
+    pushSegmentLabel(
+      'draft-active',
+      last,
+      hoverPoint,
+      `${Math.round(length)} cm · ${Math.round(angle)}°`,
+      true,
+      20,
+    );
+  }
+
+  if (rectangleStart && hoverPoint && tool === 'rectangle') {
+    const widthCm = Math.abs(hoverPoint.x - rectangleStart.x);
+    const heightCm = Math.abs(hoverPoint.y - rectangleStart.y);
+
+    if (widthCm * pxPerCm >= 14) {
+      overlayLabels.push({
+        id: 'rect-width',
+        x: ((rectangleStart.x + hoverPoint.x) / 2) * pxPerCm + origin.x,
+        y: Math.min(rectangleStart.y, hoverPoint.y) * pxPerCm + origin.y - 18,
+        text: `${Math.round(widthCm)} cm`,
+        active: true,
+      });
+    }
+
+    if (heightCm * pxPerCm >= 14) {
+      overlayLabels.push({
+        id: 'rect-height',
+        x: Math.min(rectangleStart.x, hoverPoint.x) * pxPerCm + origin.x - 10,
+        y: ((rectangleStart.y + hoverPoint.y) / 2) * pxPerCm + origin.y,
+        text: `${Math.round(heightCm)} cm`,
+        active: true,
+        alignRight: true,
+      });
+    }
+  }
+
+  const infoBox = ((): { title: string; rows: InfoRow[]; hint?: string } => {
+    if (panStart) {
+      return {
+        title: 'Pan view',
+        rows: [
+          { label: 'Offset X', value: `${Math.round(pan.x)} px` },
+          { label: 'Offset Y', value: `${Math.round(pan.y)} px` },
+          { label: 'Zoom', value: `${Math.round(zoom * 100)}%` },
+        ],
+        hint: 'Release to stop panning',
+      };
+    }
+
+    if (groupDrag) {
+      const count = selectedZones.length + selectedPlants.length;
+      return {
+        title: count === 1 ? 'Move object' : 'Move selection',
+        rows: [
+          { label: 'Objects', value: String(count) },
+          { label: 'Delta X', value: formatSignedCm(groupDrag.dx / pxPerCm) },
+          { label: 'Delta Y', value: formatSignedCm(groupDrag.dy / pxPerCm) },
+        ],
+        hint: snapToGrid ? `Snap ${gridSizeCm} cm grid` : 'Snap off',
+      };
+    }
+
+    if (plantRadiusPreview) {
+      const plant = plan.plants.find((entry) => entry.id === plantRadiusPreview.plantId);
+
+      if (plant) {
+        const radiusCm = Math.max(5, plantRadiusPreview.radiusCm);
+        const name = speciesById.get(plant.speciesId)?.name ?? 'Plant';
+
+        return {
+          title: 'Resize plant',
+          rows: [
+            { label: 'Plant', value: name },
+            { label: 'Diameter', value: `${formatCm(radiusCm * 2)} cm` },
+            { label: 'Height', value: `${formatCm(plant.heightCm)} cm` },
+            { label: 'Area', value: `${((Math.PI * radiusCm * radiusCm) / 10000).toFixed(2)} m²` },
+          ],
+          hint: 'Drag handle to resize',
+        };
+      }
+    }
+
+    if (marquee) {
+      return {
+        title: 'Select area',
+        rows: [
+          { label: 'Width (X)', value: `${formatCm(Math.abs(marquee.current.x - marquee.start.x))} cm` },
+          { label: 'Height (Y)', value: `${formatCm(Math.abs(marquee.current.y - marquee.start.y))} cm` },
+        ],
+        hint: 'Shift adds to selection',
+      };
+    }
+
+    if (rectangleStart && tool === 'rectangle') {
+      const end = hoverPoint ?? rectangleStart;
+      const length = Math.abs(end.x - rectangleStart.x);
+      const width = Math.abs(end.y - rectangleStart.y);
+
+      return {
+        title: 'Draw rectangle',
+        rows: [
+          { label: 'Length (X)', value: `${formatCm(length)} cm` },
+          { label: 'Width (Y)', value: `${formatCm(width)} cm` },
+          { label: 'Area', value: `${((length * width) / 10000).toFixed(2)} m²` },
+        ],
+        hint: 'Release to create zone',
+      };
+    }
+
+    if (tool === 'polygon' || tool === 'spline') {
+      const rows: InfoRow[] = [];
+      const title = tool === 'spline' ? 'Draw spline zone' : 'Draw polygon zone';
+
+      if (draftPoints.length === 0) {
+        rows.push(
+          { label: 'Start X', value: hoverPoint ? `${Math.round(hoverPoint.x)} cm` : '—' },
+          { label: 'Start Y', value: hoverPoint ? `${Math.round(hoverPoint.y)} cm` : '—' },
+        );
+
+        return { title, rows, hint: 'Click to place first point · MMB pan' };
+      }
+
+      const last = draftPoints[draftPoints.length - 1];
+
+      if (hoverPoint) {
+        const angle = segmentAngleDeg(last, hoverPoint);
+        rows.push(
+          { label: 'Edge length', value: `${formatCm(segmentLengthCm(last, hoverPoint))} cm` },
+          { label: 'Angle', value: `${formatCm(angle)}°` },
+        );
+
+        if (draftPoints.length >= 2) {
+          const prev = draftPoints[draftPoints.length - 2];
+          const prevAngle = segmentAngleDeg(prev, last);
+          const turn = ((angle - prevAngle + 540) % 360) - 180;
+          rows.push({
+            label: 'Turn angle',
+            value: `${turn > 0 ? '+' : ''}${formatCm(turn)}°`,
+          });
+        }
+      }
+
+      let perimeter = 0;
+      for (let index = 0; index < draftPoints.length - 1; index += 1) {
+        perimeter += segmentLengthCm(draftPoints[index], draftPoints[index + 1]);
+      }
+      rows.push({ label: 'Points', value: String(draftPoints.length) });
+      rows.push({ label: 'Length drawn', value: `${formatCm(perimeter)} cm` });
+
+      return { title, rows, hint: 'Enter finish · Esc cancel · MMB pan' };
+    }
+
+    if (selectedPlant) {
+      const name = speciesById.get(selectedPlant.speciesId)?.name ?? 'Plant';
+
+      return {
+        title: name,
+        rows: [
+          { label: 'X / Y', value: `${Math.round(selectedPlant.xCm)} / ${Math.round(selectedPlant.yCm)} cm` },
+          { label: 'Diameter', value: `${formatCm(selectedPlant.radiusCm * 2)} cm` },
+          { label: 'Height', value: `${formatCm(selectedPlant.heightCm)} cm` },
+        ],
+        hint: 'Drag handle to resize',
+      };
+    }
+
+    if (selectedZone) {
+      return {
+        title: 'Selected zone',
+        rows: [
+          { label: 'Type', value: zoneKindLabels[selectedZone.kind] },
+          { label: 'Shape', value: selectedZone.smooth ? 'Spline' : 'Polygon' },
+          { label: 'Points', value: String(selectedZone.points.length) },
+          { label: 'Area', value: `${polygonAreaM2(selectedZone.points).toFixed(1)} m²` },
+        ],
+      };
+    }
+
+    if (selectedZones.length + selectedPlants.length > 1) {
+      const total = selectedZones.length + selectedPlants.length;
+
+      return {
+        title: 'Group selection',
+        rows: [
+          { label: 'Selected', value: `${total} objects` },
+          { label: 'Zones', value: String(selectedZones.length) },
+          { label: 'Plants', value: String(selectedPlants.length) },
+        ],
+        hint: 'Drag to move · Ctrl+D duplicate · Del delete',
+      };
+    }
+
+    return {
+      title: 'Cursor',
+      rows: [
+        { label: 'X', value: hoverPoint ? `${Math.round(hoverPoint.x)} cm` : '—' },
+        { label: 'Y', value: hoverPoint ? `${Math.round(hoverPoint.y)} cm` : '—' },
+        { label: 'Zoom', value: `${Math.round(zoom * 100)}%` },
+      ],
+      hint: 'MMB / Space+drag pan · Wheel zoom',
+    };
+  })();
+
   return (
     <div
       className="canvas-scroll"
       ref={containerRef}
       style={{
-        cursor: tool === 'select'
-          ? (panStart ? 'grabbing' : 'grab')
-          : tool === 'plant'
-            ? 'copy'
-            : 'crosshair',
+        cursor: panStart
+          ? 'grabbing'
+          : spaceDown && tool === 'select'
+            ? 'grab'
+            : tool === 'select'
+              ? 'default'
+              : tool === 'plant'
+                ? 'copy'
+                : 'crosshair',
       }}
     >
       <Stage
@@ -551,364 +1280,459 @@ export default function PlanCanvas({ zoom, onZoomChange, onCursorChange }: PlanC
         onMouseUp={handleStageMouseUp}
         onWheel={handleStageWheel}
         onMouseLeave={() => {
-          setPanStart(null);
           setHoverPoint(null);
           onCursorChange(null);
         }}
       >
         <Layer x={origin.x} y={origin.y}>
-              <Rect
-                width={widthPx}
-                height={heightPx}
-                fill="#f6f3e8"
-                stroke="#315b35"
-                strokeWidth={2}
-                listening={false}
+          <Rect
+            width={widthPx}
+            height={heightPx}
+            fill="#f6f3e8"
+            stroke="#315b35"
+            strokeWidth={2}
+            listening={false}
+          />
+
+          {showGrid
+            ? gridXs.map((x, index) => (
+                <Line
+                  key={`grid-x-${x}`}
+                  points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
+                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                  strokeWidth={1}
+                  opacity={Math.min(1, gridOpacity)}
+                  listening={false}
+                />
+              ))
+            : null}
+          {showGrid
+            ? gridYs.map((y, index) => (
+                <Line
+                  key={`grid-y-${y}`}
+                  points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
+                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                  strokeWidth={1}
+                  opacity={Math.min(1, gridOpacity)}
+                  listening={false}
+                />
+              ))
+            : null}
+
+          {plan.zones.map((zone) => {
+            const isSelected = zoneEditingEnabled && selectedZoneIds.includes(zone.id);
+            const isInteractive = zoneEditingEnabled && tool === 'select' && !spaceDown;
+
+            return (
+              <Line
+                key={zone.id}
+                x={isSelected && groupDrag ? groupDrag.dx : 0}
+                y={isSelected && groupDrag ? groupDrag.dy : 0}
+                points={toPixels(zone.points)}
+                closed
+                bezier={zone.smooth}
+                tension={zone.smooth ? 0.45 : 0}
+                fill={zoneColors[zone.kind]}
+                opacity={isSelected ? 0.95 : 0.78}
+                stroke={isSelected ? '#174c1c' : '#315b35'}
+                strokeWidth={isSelected ? 3 : 1}
+                draggable={isInteractive}
+                listening={zoneEditingEnabled && tool === 'select'}
+                onMouseDown={(event) => {
+                  recordPointerDown(event.target.getStage());
+                  suppressClickRef.current = false;
+
+                  if (event.evt.button !== 0 || !zoneEditingEnabled || spaceDown || spaceRef.current) {
+                    return;
+                  }
+
+                  event.cancelBubble = true;
+                  const state = useEditorStore.getState();
+
+                  if (event.evt.shiftKey) {
+                    state.toggleZoneSelection(zone.id);
+                    return;
+                  }
+
+                  if (!state.selectedZoneIds.includes(zone.id)) {
+                    state.setSelectedZoneId(zone.id);
+                  }
+                }}
+                onClick={(event) => {
+                  if (event.evt.button !== 0 || event.evt.shiftKey || !zoneEditingEnabled) {
+                    return;
+                  }
+
+                  event.cancelBubble = true;
+
+                  if (!isDragGestureClick(event.target.getStage())) {
+                    setSelectedZoneId(zone.id);
+                  }
+                }}
+                onDragStart={(event) => handleZoneDragStart(zone.id, event)}
+                onDragMove={handleZoneDragMove}
+                onDragEnd={handleZoneDragEnd}
               />
+            );
+          })}
 
-              {showGrid
-                ? gridXs.map((x, index) => (
-                    <Line
-                      key={`grid-x-${x}`}
-                      points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
-                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                      strokeWidth={1}
-                      opacity={Math.min(1, gridOpacity)}
-                      listening={false}
-                    />
-                  ))
-                : null}
-              {showGrid
-                ? gridYs.map((y, index) => (
-                    <Line
-                      key={`grid-y-${y}`}
-                      points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
-                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                      strokeWidth={1}
-                      opacity={Math.min(1, gridOpacity)}
-                      listening={false}
-                    />
-                  ))
-                : null}
+          {showGrid && gridOverlayOpacity > 0
+            ? gridXs.map((x, index) => (
+                <Line
+                  key={`grid-overlay-x-${x}`}
+                  points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
+                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                  strokeWidth={1}
+                  opacity={gridOverlayOpacity}
+                  listening={false}
+                />
+              ))
+            : null}
+          {showGrid && gridOverlayOpacity > 0
+            ? gridYs.map((y, index) => (
+                <Line
+                  key={`grid-overlay-y-${y}`}
+                  points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
+                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
+                  strokeWidth={1}
+                  opacity={gridOverlayOpacity}
+                  listening={false}
+                />
+              ))
+            : null}
 
-              {plan.zones.map((zone) => {
-                const isSelected = zone.id === selectedZoneId;
+          {plan.plants.map((plant) => {
+            const plantSpecies = speciesById.get(plant.speciesId);
+            const isSelected = selectedPlantIds.includes(plant.id);
+            const radiusCm = plantRadiusPreview?.plantId === plant.id
+              ? Math.max(5, plantRadiusPreview.radiusCm)
+              : plant.radiusCm;
+            const isBloomView = selectedHalfMonth !== null;
+            const isBlooming = isBloomView && bloomingSpeciesIds.has(plant.speciesId);
+            const plantColor = plantSpecies?.color ?? '#d95f55';
+            const fillColor = isBloomView ? (isBlooming ? plantColor : '#aeb7ae') : plantColor;
+            const strokeColor = isSelected
+              ? '#174c1c'
+              : isBloomView && !isBlooming
+                ? '#7f897f'
+                : '#7a2f2a';
+            const plantOpacity = isBloomView ? (isBlooming ? 1 : 0.28) : (isSelected ? 1 : 0.9);
 
-                return (
-                  <Line
-                    key={zone.id}
-                    points={toPixels(zone.points)}
-                    closed
-                    bezier={zone.smooth}
-                    tension={zone.smooth ? 0.45 : 0}
-                    fill={zoneColors[zone.kind]}
-                    opacity={isSelected ? 0.95 : 0.78}
-                    stroke={isSelected ? '#174c1c' : '#315b35'}
-                    strokeWidth={isSelected ? 3 : 1}
-                    draggable={zoneEditingEnabled && tool === 'select'}
-                    listening={zoneEditingEnabled && tool === 'select'}
-                    onMouseDown={(event) => {
-                      if (!zoneEditingEnabled) {
-                        return;
-                      }
+            const centerX = plant.xCm * pxPerCm + (isSelected && groupDrag ? groupDrag.dx : 0);
+            const centerY = plant.yCm * pxPerCm + (isSelected && groupDrag ? groupDrag.dy : 0);
+            const radiusPx = Math.max(3, radiusCm * pxPerCm);
+            const fontSize = Math.max(8, Math.min(14, radiusPx * 0.28));
+            const labelHeight = fontSize * 1.4;
+            const baseLabelColor = plantSpecies ? getPlantLabelColor(plantSpecies.color) : '#172717';
+            const labelColor = isBloomView && !isBlooming ? '#59645a' : baseLabelColor;
+            const labelOpacity = isBloomView && !isBlooming ? 0.6 : 1;
+            const labelShadowColor = labelColor === '#ffffff' ? 'rgba(0, 0, 0, 0.55)' : '#ffffff';
 
-                      event.cancelBubble = true;
-                      setSelectedZoneId(zone.id);
-                    }}
-                    onClick={(event) => {
-                      if (!zoneEditingEnabled) {
-                        return;
-                      }
-
-                      event.cancelBubble = true;
-                      setSelectedZoneId(zone.id);
-                    }}
-                    onDragMove={(event) => {
-                      if (zoneEditingEnabled) {
-                        setZoneDragOffset({ zoneId: zone.id, dx: event.target.x(), dy: event.target.y() });
-                      }
-                    }}
-                    onDragEnd={(event) => {
-                      if (zoneEditingEnabled) {
-                        handleZoneDragEnd(zone.id, event);
-                      }
-                    }}
-                  />
-                );
-              })}
-
-              {showGrid && gridOverlayOpacity > 0
-                ? gridXs.map((x, index) => (
-                    <Line
-                      key={`grid-overlay-x-${x}`}
-                      points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
-                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                      strokeWidth={1}
-                      opacity={gridOverlayOpacity}
-                      listening={false}
-                    />
-                  ))
-                : null}
-              {showGrid && gridOverlayOpacity > 0
-                ? gridYs.map((y, index) => (
-                    <Line
-                      key={`grid-overlay-y-${y}`}
-                      points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
-                      stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                      strokeWidth={1}
-                      opacity={gridOverlayOpacity}
-                      listening={false}
-                    />
-                  ))
-                : null}
-
-              {plan.plants.map((plant) => {
-                const plantSpecies = speciesById.get(plant.speciesId);
-                const isSelected = plant.id === selectedPlantId;
-                const activeDrag = plantDragOffset?.plantId === plant.id ? plantDragOffset : null;
-                const radiusCm = plantRadiusPreview?.plantId === plant.id
-                  ? Math.max(5, plantRadiusPreview.radiusCm)
-                  : plant.radiusCm;
-                const isBloomView = selectedHalfMonth !== null;
-                const isBlooming = isBloomView && bloomingSpeciesIds.has(plant.speciesId);
-                const plantColor = plantSpecies?.color ?? '#d95f55';
-                const fillColor = isBloomView ? (isBlooming ? plantColor : '#aeb7ae') : plantColor;
-                const strokeColor = isSelected
-                  ? '#174c1c'
-                  : isBloomView && !isBlooming
-                    ? '#7f897f'
-                    : '#7a2f2a';
-                const plantOpacity = isBloomView ? (isBlooming ? 1 : 0.28) : (isSelected ? 1 : 0.9);
-
-                const centerX = plant.xCm * pxPerCm + (activeDrag?.dx ?? 0);
-                const centerY = plant.yCm * pxPerCm + (activeDrag?.dy ?? 0);
-                const radiusPx = Math.max(3, radiusCm * pxPerCm);
-                const fontSize = Math.max(8, Math.min(14, radiusPx * 0.28));
-                const labelHeight = fontSize * 1.4;
-                const baseLabelColor = plantSpecies ? getPlantLabelColor(plantSpecies.color) : '#172717';
-                const labelColor = isBloomView && !isBlooming ? '#59645a' : baseLabelColor;
-                const labelOpacity = isBloomView && !isBlooming ? 0.6 : 1;
-                const labelShadowColor = labelColor === '#ffffff' ? 'rgba(0, 0, 0, 0.55)' : '#ffffff';
-
-                return (
-                  <Fragment key={plant.id}>
-                    {isBloomView && isBlooming
-                      ? (
-                          <Circle
-                            x={centerX}
-                            y={centerY}
-                            radius={radiusPx + 4}
-                            fill={plantColor}
-                            opacity={0.18}
-                            stroke={plantColor}
-                            strokeWidth={1}
-                            listening={false}
-                          />
-                        )
-                      : null}
-                    <Circle
-                      x={centerX}
-                      y={centerY}
-                      radius={radiusPx}
-                      fill={fillColor}
-                      stroke={strokeColor}
-                      strokeWidth={isSelected ? 3 : 1}
-                      opacity={plantOpacity}
-                      draggable={tool === 'select'}
-                      listening={tool === 'select'}
-                      onMouseDown={(event) => {
-                        event.cancelBubble = true;
-                        setSelectedPlantId(plant.id);
-                      }}
-                      onClick={(event) => {
-                        event.cancelBubble = true;
-                        setSelectedPlantId(plant.id);
-                      }}
-                      onDragStart={(event) => {
-                        event.cancelBubble = true;
-                        setSelectedPlantId(plant.id);
-                      }}
-                      onDragMove={(event) =>
-                        setPlantDragOffset({
-                          plantId: plant.id,
-                          dx: event.target.x() - plant.xCm * pxPerCm,
-                          dy: event.target.y() - plant.yCm * pxPerCm,
-                        })
-                      }
-                      onDragEnd={(event) => handlePlantDragEnd(plant, event)}
-                    />
-                    {showPlantNames && plantSpecies
-                      ? (
-                          <Text
-                            text={plantSpecies.name}
-                            x={centerX - radiusPx}
-                            y={centerY - labelHeight / 2}
-                            width={radiusPx * 2}
-                            height={labelHeight}
-                            align="center"
-                            verticalAlign="middle"
-                            ellipsis
-                            wrap="none"
-                            fontFamily="Segoe UI, sans-serif"
-                            fontSize={fontSize}
-                            fontStyle="bold"
-                            fill={labelColor}
-                            shadowColor={labelShadowColor}
-                            shadowBlur={3}
-                            shadowOpacity={0.9}
-                            opacity={labelOpacity}
-                            listening={false}
-                          />
-                        )
-                      : null}
-                  </Fragment>
-                );
-              })}
-
-              {tool === 'plant' && selectedSpecies && hoverPoint
-                ? (
-                    <Circle
-                      x={hoverPoint.x * pxPerCm}
-                      y={hoverPoint.y * pxPerCm}
-                      radius={Math.max(3, selectedSpecies.radiusCm * pxPerCm)}
-                      fill={placementPreviewColor}
-                      stroke="#ffffff"
-                      strokeWidth={2}
-                      dash={[6, 4]}
-                      opacity={0.45}
-                      listening={false}
-                    />
-                  )
-                : null}
-
-
-              {selectedZone && tool === 'select'
-                ? selectedZone.points.map((point, index) => {
-                    const activeDrag = zoneDragOffset?.zoneId === selectedZone.id ? zoneDragOffset : null;
-
-                    return (
+            return (
+              <Fragment key={plant.id}>
+                {isBloomView && isBlooming
+                  ? (
                       <Circle
-                        key={`handle-${selectedZone.id}-${index}`}
-                        x={point.x * pxPerCm + (activeDrag?.dx ?? 0)}
-                        y={point.y * pxPerCm + (activeDrag?.dy ?? 0)}
-                        radius={6}
-                        fill="#ffffff"
-                        stroke="#174c1c"
-                        strokeWidth={2}
-                        draggable
-                        onClick={(event) => {
-                          event.cancelBubble = true;
-                        }}
-                        onDragStart={(event) => {
-                          event.cancelBubble = true;
-                        }}
-                        onDragEnd={(event) => {
-                          const next = snap({
-                            x: event.target.x() / pxPerCm,
-                            y: event.target.y() / pxPerCm,
-                          });
-                          event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
-                          updateZonePoint(selectedZone.id, index, next);
-                        }}
-                      />
-                    );
-                  })
-                : null}
-
-              {selectedPlant && tool === 'select'
-                ? (
-                    <Circle
-                      x={selectedPlantX + selectedPlantRadiusPx}
-                      y={selectedPlantY}
-                      radius={7}
-                      fill="#ffffff"
-                      stroke="#174c1c"
-                      strokeWidth={2}
-                      draggable
-                      onClick={(event) => {
-                        event.cancelBubble = true;
-                      }}
-                      onDragStart={(event) => {
-                        event.cancelBubble = true;
-                      }}
-                      onDragMove={(event) => {
-                        const radiusCm = Math.max(5, (event.target.x() - selectedPlantX) / pxPerCm);
-                        setPlantRadiusPreview({ plantId: selectedPlant.id, radiusCm });
-                      }}
-                      onDragEnd={(event) => {
-                        event.cancelBubble = true;
-
-                        const rawRadius = Math.max(5, (event.target.x() - selectedPlantX) / pxPerCm);
-                        const nextRadius = Math.max(5, snap({ x: rawRadius, y: 0 }).x);
-                        event.target.position({
-                          x: selectedPlantX + nextRadius * pxPerCm,
-                          y: selectedPlantY,
-                        });
-                        updatePlant(selectedPlant.id, { radiusCm: nextRadius });
-                        setPlantRadiusPreview(null);
-                      }}
-                    />
-                  )
-                : null}
-
-              {draftPoints.length > 0
-                ? (
-                    <>
-                      <Line
-                        points={toPixels(draftPreviewPoints)}
-                        closed={draftPoints.length >= 3}
-                        bezier={tool === 'spline'}
-                        tension={tool === 'spline' ? 0.45 : 0}
-                        fill={zoneColors[zoneKind]}
-                        opacity={0.35}
-                        stroke="#174c1c"
-                        strokeWidth={2}
-                        dash={[7, 5]}
+                        x={centerX}
+                        y={centerY}
+                        radius={radiusPx + 4}
+                        fill={plantColor}
+                        opacity={0.18}
+                        stroke={plantColor}
+                        strokeWidth={1}
                         listening={false}
                       />
-                      {draftPoints.map((point, index) => (
-                        <Circle
-                          key={`draft-${index}`}
-                          x={point.x * pxPerCm}
-                          y={point.y * pxPerCm}
-                          radius={4}
-                          fill="#174c1c"
-                          listening={false}
-                        />
-                      ))}
-                    </>
-                  )
-                : null}
+                    )
+                  : null}
+                <Circle
+                  x={centerX}
+                  y={centerY}
+                  radius={radiusPx}
+                  fill={fillColor}
+                  stroke={strokeColor}
+                  strokeWidth={isSelected ? 3 : 1}
+                  opacity={plantOpacity}
+                  draggable={tool === 'select' && !spaceDown}
+                  listening={tool === 'select'}
+                  onMouseDown={(event) => {
+                    recordPointerDown(event.target.getStage());
+                    suppressClickRef.current = false;
 
-              {rectanglePreviewPoints.length > 0
-                ? (
-                    <Line
-                      points={toPixels(rectanglePreviewPoints)}
-                      closed
-                      fill={zoneColors[zoneKind]}
-                      opacity={0.35}
-                      stroke="#174c1c"
-                      strokeWidth={2}
-                      dash={[7, 5]}
+                    if (event.evt.button !== 0 || spaceDown || spaceRef.current) {
+                      return;
+                    }
+
+                    event.cancelBubble = true;
+                    const state = useEditorStore.getState();
+
+                    if (event.evt.shiftKey) {
+                      state.togglePlantSelection(plant.id);
+                      return;
+                    }
+
+                    if (!state.selectedPlantIds.includes(plant.id)) {
+                      state.setSelectedPlantId(plant.id);
+                    }
+                  }}
+                  onClick={(event) => {
+                    if (event.evt.button !== 0 || event.evt.shiftKey) {
+                      return;
+                    }
+
+                    event.cancelBubble = true;
+
+                    if (!isDragGestureClick(event.target.getStage())) {
+                      setSelectedPlantId(plant.id);
+                    }
+                  }}
+                  onDragStart={(event) => handlePlantDragStart(plant.id, event)}
+                  onDragMove={(event) => handlePlantDragMove(plant, event)}
+                  onDragEnd={(event) => handlePlantDragEnd(plant, event)}
+                />
+                {showPlantNames && plantSpecies
+                  ? (
+                      <Text
+                        text={plantSpecies.name}
+                        x={centerX - radiusPx}
+                        y={centerY - labelHeight / 2}
+                        width={radiusPx * 2}
+                        height={labelHeight}
+                        align="center"
+                        verticalAlign="middle"
+                        ellipsis
+                        wrap="none"
+                        fontFamily="Segoe UI, sans-serif"
+                        fontSize={fontSize}
+                        fontStyle="bold"
+                        fill={labelColor}
+                        shadowColor={labelShadowColor}
+                        shadowBlur={3}
+                        shadowOpacity={0.9}
+                        opacity={labelOpacity}
+                        listening={false}
+                      />
+                    )
+                  : null}
+              </Fragment>
+            );
+          })}
+
+          {tool === 'plant' && selectedSpecies && hoverPoint
+            ? (
+                <Circle
+                  x={hoverPoint.x * pxPerCm}
+                  y={hoverPoint.y * pxPerCm}
+                  radius={Math.max(3, selectedSpecies.radiusCm * pxPerCm)}
+                  fill={placementPreviewColor}
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                  dash={[6, 4]}
+                  opacity={0.45}
+                  listening={false}
+                />
+              )
+            : null}
+
+          {selectedZone && tool === 'select'
+            ? selectedZone.points.map((point, index) => (
+                <Circle
+                  key={`handle-${selectedZone.id}-${index}`}
+                  x={point.x * pxPerCm + (groupDrag?.dx ?? 0)}
+                  y={point.y * pxPerCm + (groupDrag?.dy ?? 0)}
+                  radius={6}
+                  fill="#ffffff"
+                  stroke="#174c1c"
+                  strokeWidth={2}
+                  draggable
+                  onMouseDown={(event) => {
+                    if (event.evt.button === 0) {
+                      event.cancelBubble = true;
+                    }
+                  }}
+                  onClick={(event) => {
+                    event.cancelBubble = true;
+                  }}
+                  onDragStart={(event) => {
+                    event.cancelBubble = true;
+                  }}
+                  onDragEnd={(event) => {
+                    event.cancelBubble = true;
+                    const next = snap(
+                      clampPoint({
+                        x: event.target.x() / pxPerCm,
+                        y: event.target.y() / pxPerCm,
+                      }),
+                    );
+                    event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
+                    updateZonePoint(selectedZone.id, index, next);
+                  }}
+                />
+              ))
+            : null}
+
+          {selectedPlant && tool === 'select'
+            ? (
+                <Circle
+                  x={selectedPlantX + selectedPlantRadiusPx}
+                  y={selectedPlantY}
+                  radius={7}
+                  fill="#ffffff"
+                  stroke="#174c1c"
+                  strokeWidth={2}
+                  draggable
+                  onMouseDown={(event) => {
+                    if (event.evt.button === 0) {
+                      event.cancelBubble = true;
+                    }
+                  }}
+                  onClick={(event) => {
+                    event.cancelBubble = true;
+                  }}
+                  onDragStart={(event) => {
+                    event.cancelBubble = true;
+                  }}
+                  onDragMove={(event) => {
+                    const radiusCm = Math.max(5, (event.target.x() - selectedPlantX) / pxPerCm);
+                    setPlantRadiusPreview({ plantId: selectedPlant.id, radiusCm });
+                  }}
+                  onDragEnd={(event) => {
+                    event.cancelBubble = true;
+
+                    const rawRadius = Math.max(5, (event.target.x() - selectedPlantX) / pxPerCm);
+                    const nextRadius = Math.max(5, snap({ x: rawRadius, y: 0 }).x);
+                    event.target.position({
+                      x: selectedPlantX + nextRadius * pxPerCm,
+                      y: selectedPlantY,
+                    });
+                    updatePlant(selectedPlant.id, { radiusCm: nextRadius });
+                    setPlantRadiusPreview(null);
+                  }}
+                />
+              )
+            : null}
+
+          {draftPoints.length > 0
+            ? (
+                <>
+                  <Line
+                    points={toPixels(draftPreviewPoints)}
+                    closed={draftPoints.length >= 3}
+                    bezier={tool === 'spline'}
+                    tension={tool === 'spline' ? 0.45 : 0}
+                    fill={zoneColors[zoneKind]}
+                    opacity={0.35}
+                    stroke="#174c1c"
+                    strokeWidth={2}
+                    dash={[7, 5]}
+                    listening={false}
+                  />
+                  {draftPoints.map((point, index) => (
+                    <Circle
+                      key={`draft-${index}`}
+                      x={point.x * pxPerCm}
+                      y={point.y * pxPerCm}
+                      radius={4}
+                      fill="#174c1c"
                       listening={false}
                     />
-                  )
-                : null}
+                  ))}
+                </>
+              )
+            : null}
 
-              <Text
-                text={
-                  selectedHalfMonth === null
-                    ? (showGrid ? `Grid ${gridSizeCm} cm · ${snapToGrid ? 'snap on' : 'snap off'}` : 'Grid hidden')
-                    : `Bloom ${halfMonthLabel(selectedHalfMonth)} · ${bloomingPlants.length} blooming · ~${bloomCoverage.toFixed(1)} m²`
-                }
-                x={12}
-                y={Math.max(12, heightPx - 26)}
-                fill="#315b35"
-                fontSize={14}
+          {rectanglePreviewPoints.length > 0
+            ? (
+                <Line
+                  points={toPixels(rectanglePreviewPoints)}
+                  closed
+                  fill={zoneColors[zoneKind]}
+                  opacity={0.35}
+                  stroke="#174c1c"
+                  strokeWidth={2}
+                  dash={[7, 5]}
+                  listening={false}
+                />
+              )
+            : null}
+        </Layer>
+
+        <Layer listening={false}>
+          <Text
+            text={
+              selectedHalfMonth === null
+                ? (showGrid ? `Grid ${gridSizeCm} cm · ${snapToGrid ? 'snap on' : 'snap off'}` : 'Grid hidden')
+                : `Bloom ${halfMonthLabel(selectedHalfMonth)} · ${bloomingPlants.length} blooming · ~${bloomCoverage.toFixed(1)} m²`
+            }
+            x={Math.max(12, viewport.width - 460)}
+            y={viewport.height - 24}
+            width={448}
+            align="right"
+            fill="#315b35"
+            fontSize={12}
+            listening={false}
+          />
+
+          {marquee
+            ? (
+                <Rect
+                  x={Math.min(marquee.start.x, marquee.current.x) * pxPerCm + origin.x}
+                  y={Math.min(marquee.start.y, marquee.current.y) * pxPerCm + origin.y}
+                  width={Math.abs(marquee.current.x - marquee.start.x) * pxPerCm}
+                  height={Math.abs(marquee.current.y - marquee.start.y) * pxPerCm}
+                  fill="rgba(61, 125, 80, 0.14)"
+                  stroke="#3d7d50"
+                  strokeWidth={1}
+                  dash={[5, 4]}
+                  listening={false}
+                />
+              )
+            : null}
+
+          {overlayLabels.map((label) => {
+            const estimatedWidth = label.text.length * 6.3 + 8;
+
+            return (
+              <Label
+                key={label.id}
+                x={label.x}
+                y={label.y}
+                offsetX={label.alignRight ? estimatedWidth : estimatedWidth / 2}
+                offsetY={10}
                 listening={false}
-              />
+              >
+                <Tag
+                  fill={label.active ? '#ffffff' : '#f4f8f2'}
+                  opacity={label.active ? 0.96 : 0.86}
+                  cornerRadius={4}
+                  stroke={label.active ? '#5f9270' : '#b7cbb8'}
+                  strokeWidth={1}
+                />
+                <Text
+                  text={label.text}
+                  fontSize={11}
+                  fontStyle={label.active ? 'bold' : 'normal'}
+                  padding={4}
+                  fill={label.active ? '#1d4c2a' : '#3c5f44'}
+                  fontFamily="Segoe UI, sans-serif"
+                />
+              </Label>
+            );
+          })}
         </Layer>
       </Stage>
+
+      <div className="canvas-info-box" aria-live="off">
+        <div className="canvas-info-title">{infoBox.title}</div>
+        <div className="canvas-info-rows">
+          {infoBox.rows.map((row) => (
+            <div key={row.label} className="canvas-info-row">
+              <span className="canvas-info-label">{row.label}</span>
+              <span className="canvas-info-value">{row.value}</span>
+            </div>
+          ))}
+        </div>
+        {infoBox.hint ? <div className="canvas-info-hint">{infoBox.hint}</div> : null}
+      </div>
     </div>
   );
 }

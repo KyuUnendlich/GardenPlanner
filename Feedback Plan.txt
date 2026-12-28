@@ -61,7 +61,7 @@
 
 ### 11. Undo/redo buttons
 - `useGardenStore` already exposes `undo`/`redo`; add toolbar buttons in `Toolbar.tsx` (icons + disabled when no history).
-- Add keyboard shortcuts in `App.tsx` or a global handler: Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo; ignore when input/textarea/contenteditable focused.
+- Add keyboard shortcuts in `App.tsx` or a global handler: Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo; ignore when input/textarea/contenteditable focused. These should already exist
 - Ensure history is pushed for zone/plant add/move/resize/delete/combine actions.
 
 ### 12. Select/move objects as group

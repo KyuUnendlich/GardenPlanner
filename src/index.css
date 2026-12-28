@@ -213,10 +213,10 @@ button:disabled {
   gap: 6px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid #c5d2c3;
+  border: 1px solid #79a879;
   border-radius: 7px;
-  background: #ffffff;
-  color: #3d4f41;
+  background: #dcebd6;
+  color: #174c1c;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -224,8 +224,7 @@ button:disabled {
 }
 
 .view-mode-button:hover {
-  background: #eef3ec;
-  border-color: #aebfad;
+  background: #cfe3c8;
 }
 
 .editor-body {
@@ -251,6 +250,66 @@ button:disabled {
   background-color: #e6ebe2;
   background-image: radial-gradient(#cdd6c9 1px, transparent 1px);
   background-size: 18px 18px;
+}
+
+.canvas-info-box {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  min-width: 178px;
+  max-width: 280px;
+  padding: 8px 11px;
+  border: 1px solid #bccfc0;
+  border-radius: 8px;
+  background: rgba(248, 251, 246, 0.92);
+  box-shadow: 0 3px 10px rgba(31, 58, 40, 0.12);
+  pointer-events: none;
+  color: #23422d;
+  font-size: 11.5px;
+  line-height: 1.45;
+  backdrop-filter: blur(3px);
+}
+
+.canvas-info-title {
+  font-weight: 600;
+  font-size: 12px;
+  color: #1f3a28;
+  margin-bottom: 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #dce7dd;
+}
+
+.canvas-info-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.canvas-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.canvas-info-label {
+  color: #4e6b56;
+}
+
+.canvas-info-value {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11.5px;
+  color: #1d4c2a;
+  font-weight: 600;
+  text-align: right;
+}
+
+.canvas-info-hint {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #dce7dd;
+  color: #5d7865;
+  font-size: 10.5px;
 }
 
 .view-3d {

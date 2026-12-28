@@ -166,7 +166,9 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const setPlanName = useGardenStore((state) => state.setPlanName);
   const setGardenSize = useGardenStore((state) => state.setGardenSize);
   const updateZone = useGardenStore((state) => state.updateZone);
+  const updateZones = useGardenStore((state) => state.updateZones);
   const deleteZone = useGardenStore((state) => state.deleteZone);
+  const deleteItems = useGardenStore((state) => state.deleteItems);
   const updatePlant = useGardenStore((state) => state.updatePlant);
   const deletePlant = useGardenStore((state) => state.deletePlant);
   const species = usePlantStore((state) => state.species);
@@ -177,27 +179,33 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
   const gridOpacity = useEditorStore((state) => state.gridOpacity);
   const zoneEditingEnabled = useEditorStore((state) => state.zoneEditingEnabled);
   const selectedHalfMonth = useEditorStore((state) => state.selectedHalfMonth);
-  const selectedZoneId = useEditorStore((state) => state.selectedZoneId);
-  const selectedPlantId = useEditorStore((state) => state.selectedPlantId);
+  const selectedZoneIds = useEditorStore((state) => state.selectedZoneIds);
+  const selectedPlantIds = useEditorStore((state) => state.selectedPlantIds);
   const selectedSpeciesId = useEditorStore((state) => state.selectedSpeciesId);
   const setZoneKind = useEditorStore((state) => state.setZoneKind);
   const setGridSizeCm = useEditorStore((state) => state.setGridSizeCm);
   const setGridOpacity = useEditorStore((state) => state.setGridOpacity);
   const setSelectedZoneId = useEditorStore((state) => state.setSelectedZoneId);
   const setSelectedPlantId = useEditorStore((state) => state.setSelectedPlantId);
+  const clearSelection = useEditorStore((state) => state.clearSelection);
 
-  const selectedZone = zoneEditingEnabled
-    ? plan.zones.find((zone) => zone.id === selectedZoneId) ?? null
-    : null;
-  const selectedPlant = selectedZone
-    ? null
-    : plan.plants.find((plant) => plant.id === selectedPlantId) ?? null;
+  const selectedZones = zoneEditingEnabled
+    ? plan.zones.filter((zone) => selectedZoneIds.includes(zone.id))
+    : [];
+  const selectedPlants = plan.plants.filter((plant) => selectedPlantIds.includes(plant.id));
+  const totalSelected = selectedZones.length + selectedPlants.length;
+  const selectedZone = totalSelected === 1 && selectedZones.length === 1 ? selectedZones[0] : null;
+  const selectedPlant = totalSelected === 1 && selectedPlants.length === 1 ? selectedPlants[0] : null;
   const selectedSpecies = selectedPlant
     ? species.find((record) => record.id === selectedPlant.speciesId) ?? null
     : null;
   const activePlantSpecies = species.find((record) => record.id === selectedSpeciesId) ?? null;
-  const showNewZone = !selectedZone && !selectedPlant && zoneEditingEnabled && isZoneTool(tool);
-  const showPlacePlant = !selectedZone && !selectedPlant && tool === 'plant';
+  const showNewZone = totalSelected === 0 && zoneEditingEnabled && isZoneTool(tool);
+  const showPlacePlant = totalSelected === 0 && tool === 'plant';
+  const sharedZoneKind = selectedZones.length > 0
+    && selectedZones.every((zone) => zone.kind === selectedZones[0].kind)
+    ? selectedZones[0].kind
+    : '';
 
   function handleDeleteZone() {
     if (!zoneEditingEnabled || !selectedZone) {
@@ -215,6 +223,14 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
 
     deletePlant(selectedPlant.id);
     setSelectedPlantId(null);
+  }
+
+  function handleDeleteMultiple() {
+    deleteItems(
+      selectedZones.map((zone) => zone.id),
+      selectedPlants.map((plant) => plant.id),
+    );
+    clearSelection();
   }
 
   return (
@@ -296,6 +312,43 @@ export default function PlanSidebar({ zoom, onZoomChange }: PlanSidebarProps) {
       >
         <BloomViewControls />
       </CollapsibleSection>
+
+      {totalSelected >= 2 ? (
+        <section className="inspector-section">
+          <h2>Selected objects</h2>
+          <p className="hint">
+            {totalSelected} objects selected ({selectedZones.length}{' '}
+            {selectedZones.length === 1 ? 'zone' : 'zones'},{' '}
+            {selectedPlants.length} {selectedPlants.length === 1 ? 'plant' : 'plants'})
+          </p>
+          {selectedZones.length > 0 && zoneEditingEnabled ? (
+            <label className="field">
+              <span>Zone type (all zones)</span>
+              <select
+                value={sharedZoneKind}
+                onChange={(event) => {
+                  if (event.target.value) {
+                    updateZones(
+                      selectedZones.map((zone) => zone.id),
+                      { kind: event.target.value as ZoneKind },
+                    );
+                  }
+                }}
+              >
+                {sharedZoneKind === '' ? <option value="" disabled>Mixed types</option> : null}
+                {zoneKinds.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {zoneLabels[kind]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <button type="button" className="text-danger" onClick={handleDeleteMultiple}>
+            Delete selected
+          </button>
+        </section>
+      ) : null}
 
       {selectedZone ? (
         <section className="inspector-section">
