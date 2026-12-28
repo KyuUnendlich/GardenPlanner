@@ -10,7 +10,7 @@ cargo run -p bg-removal -- --input plant.jpg --output plant.png
 
 Options:
 
-- `-m, --model <u2netp|isnet|birefnet>` model/quality (default: `u2netp`)
+- `-m, --model <u2netp|isnet|birefnet|birefnet-general>` model/quality (default: `u2netp`)
 - `--models-dir <DIR>` where `.onnx` models are stored
 - `--feather <PX>` edge feather in pixels (default: `1.0`)
 - `--refine` edge-aware alpha refinement + defringing
@@ -34,9 +34,12 @@ Model download location defaults to `%APPDATA%\GardenPlanner\models` on Windows 
 
 | Model | File | Size | License | Ship |
 |---|---|---:|---|---|
-| U2-NetP (fast, default) | `u2netp.onnx` | 4.7 MB | Apache-2.0 | bundled |
-| IS-Net general use (balanced) | `isnet-general-use.onnx` | ~179 MB | Apache-2.0 | on-demand download |
-| BiRefNet general lite (high) | `BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx` | ~224 MB | MIT | on-demand download |
+| U2-NetP (fast, default, `u2netp`) | `u2netp.onnx` | 4.57 MB | Apache-2.0 | bundled |
+| IS-Net general use (balanced, `isnet`) | `isnet-general-use.onnx` | ~178.6 MB | Code Apache-2.0; weights license not explicitly stated upstream (see `THIRD_PARTY_NOTICES.md`) | on-demand download |
+| BiRefNet general lite (high, `birefnet`) | `BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx` | ~224.0 MB | MIT (weights confirmed MIT by author) | on-demand download |
+| BiRefNet general (max, `birefnet-general`) | `BiRefNet-general-epoch_244.onnx` | ~972.7 MB | MIT (weights confirmed MIT by author) | on-demand download |
+
+License summary: U2-NetP and both BiRefNet models have clear permissive weight licenses (Apache-2.0 / MIT, commercial use allowed with attribution/notice terms). IS-Net general use is distributed "for general use", but upstream `DIS` explicitly licenses Apache-2.0 to "code and evaluation metric" only and has not explicitly licensed the weights themselves. See `THIRD_PARTY_NOTICES.md` (also bundled into the app's installation directory as `THIRD_PARTY_NOTICES.md`) for full source URLs, SHA-256 hashes, restrictions, and license texts.
 
 Downloaded models are verified by SHA-256 and written atomically (`.onnx.part` then rename).
 
