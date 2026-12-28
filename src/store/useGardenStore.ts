@@ -57,6 +57,11 @@ type GardenState = {
   combineZones: (firstId: string, secondId: string) => { ok: true; zoneId: string } | { ok: false; error: string };
   addPlant: (plant: PlantInstance) => void;
   updatePlant: (plantId: string, patch: Partial<Omit<PlantInstance, 'id'>>) => void;
+  updatePlantsForSpecies: (
+    speciesId: string,
+    size: { radiusCm: number; heightCm: number },
+    onlyMatchingSize?: { radiusCm: number; heightCm: number },
+  ) => number;
   deletePlant: (plantId: string) => void;
   undo: () => void;
   redo: () => void;
@@ -269,6 +274,34 @@ export const useGardenStore = create<GardenState>((set, get) => {
             : plant,
         ),
       })),
+    updatePlantsForSpecies: (speciesId, size, onlyMatchingSize) => {
+      const targetIds = new Set(
+        get()
+          .plan.plants.filter(
+            (plant) =>
+              plant.speciesId === speciesId &&
+              (!onlyMatchingSize ||
+                (Math.abs(plant.radiusCm - onlyMatchingSize.radiusCm) < 1e-6 &&
+                  Math.abs(plant.heightCm - onlyMatchingSize.heightCm) < 1e-6)),
+          )
+          .map((plant) => plant.id),
+      );
+
+      if (targetIds.size === 0) {
+        return 0;
+      }
+
+      commit((plan) => ({
+        ...plan,
+        plants: plan.plants.map((plant) =>
+          targetIds.has(plant.id)
+            ? { ...plant, radiusCm: size.radiusCm, heightCm: size.heightCm }
+            : plant,
+        ),
+      }));
+
+      return targetIds.size;
+    },
     deletePlant: (plantId) =>
       commit((plan) => ({
         ...plan,

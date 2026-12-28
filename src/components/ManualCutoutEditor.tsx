@@ -9,6 +9,8 @@ type Props = {
   onClose: () => void;
 };
 
+type CutMode = 'edge' | 'polygon' | null;
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -28,6 +30,14 @@ function pointInPolygon(point: Point, polygon: Point[]): boolean {
   return inside;
 }
 
+function polygonArea(points: Point[]): number {
+  let sum = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    sum += points[j].x * points[i].y - points[i].x * points[j].y;
+  }
+  return Math.abs(sum) / 2;
+}
+
 function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
@@ -41,18 +51,15 @@ type Edge = 'top' | 'right' | 'bottom' | 'left';
 function projectToRectEdge(point: Point, w: number, h: number): Point {
   const x = clamp(point.x, 0, w);
   const y = clamp(point.y, 0, h);
-  // If already inside (not outside), return as-is; caller decides.
   const leftDist = Math.abs(point.x - 0);
   const rightDist = Math.abs(point.x - w);
   const topDist = Math.abs(point.y - 0);
   const bottomDist = Math.abs(point.y - h);
 
-  // When outside, clamp to bounds gives a border point; but for corners outside we want nearest edge.
   const clamped = { x, y };
   const outside = point.x < 0 || point.x > w || point.y < 0 || point.y > h;
   if (!outside) return clamped;
 
-  // If clamped lands on a corner area, pick nearest edge by distance to the infinite edge line.
   const onLeft = x === 0;
   const onRight = x === w;
   const onTop = y === 0;
@@ -60,12 +67,23 @@ function projectToRectEdge(point: Point, w: number, h: number): Point {
   const edgeCount = [onLeft, onRight, onTop, onBottom].filter(Boolean).length;
   if (edgeCount <= 1) return clamped;
 
-  // Corner: choose closest edge.
   const min = Math.min(leftDist, rightDist, topDist, bottomDist);
   if (min === leftDist) return { x: 0, y };
   if (min === rightDist) return { x: w, y };
   if (min === topDist) return { x, y: 0 };
   return { x, y: h };
+}
+
+function nearestRectEdgePoint(point: Point, w: number, h: number): Point {
+  const x = clamp(point.x, 0, w);
+  const y = clamp(point.y, 0, h);
+  const candidates: { d: number; p: Point }[] = [
+    { d: y, p: { x, y: 0 } },
+    { d: w - x, p: { x: w, y } },
+    { d: h - y, p: { x, y: h } },
+    { d: x, p: { x: 0, y } },
+  ];
+  return candidates.reduce((best, entry) => (entry.d < best.d ? entry : best)).p;
 }
 
 function isOutsideRect(point: Point, w: number, h: number): boolean {
@@ -77,23 +95,16 @@ function isOnEdge(point: Point, w: number, h: number): boolean {
 }
 
 function perimeterPos(p: Point, w: number, h: number): { edge: Edge; t: number; pos: number } {
-  // Clockwise perimeter starting at (0,0) along top edge.
-  // top: (x,0) x in [0,w], pos = x
-  // right: (w,y) y in [0,h], pos = w + y
-  // bottom: (w-x,h) x in [0,w], pos = w + h + x
-  // left: (0,h-y) y in [0,h], pos = 2w + h + y
   const eps = 0.001;
   if (Math.abs(p.y - 0) <= eps) return { edge: 'top', t: clamp(p.x / (w || 1), 0, 1), pos: clamp(p.x, 0, w) };
   if (Math.abs(p.x - w) <= eps) return { edge: 'right', t: clamp(p.y / (h || 1), 0, 1), pos: w + clamp(p.y, 0, h) };
   if (Math.abs(p.y - h) <= eps) return { edge: 'bottom', t: clamp((w - p.x) / (w || 1), 0, 1), pos: w + h + clamp(w - p.x, 0, w) };
   if (Math.abs(p.x - 0) <= eps) return { edge: 'left', t: clamp((h - p.y) / (h || 1), 0, 1), pos: 2 * w + h + clamp(h - p.y, 0, h) };
-  // Fallback: project to nearest edge
   const proj = projectToRectEdge(p, w, h);
   return perimeterPos(proj, w, h);
 }
 
 function edgePath(from: Point, to: Point, w: number, h: number, clockwise: boolean): Point[] {
-  // Boundary points from `from` to `to` along rectangle perimeter (excluding `from`, including `to`).
   const total = 2 * w + 2 * h;
   if (total <= 0) return [{ ...to }];
   const start = perimeterPos(from, w, h).pos;
@@ -122,7 +133,6 @@ function edgePath(from: Point, to: Point, w: number, h: number, clockwise: boole
     return [...between, { ...to }];
   }
 
-  // CCW: reverse of CW path from `to` to `from`.
   const forward = edgePath(to, from, w, h, true);
   const rev = forward.slice(0, -1).reverse();
   rev.push({ ...to });
@@ -135,13 +145,16 @@ function buildRegions(points: Point[], w: number, h: number): [Point[], Point[]]
   const end = points[points.length - 1];
   if (!isOnEdge(start, w, h) || !isOnEdge(end, w, h)) return null;
 
-  const cwBoundary = edgePath(end, start, w, h, true); // end -> ... -> start
+  const cwBoundary = edgePath(end, start, w, h, true);
   const ccwBoundary = edgePath(end, start, w, h, false);
 
   const regionA = [...points, ...cwBoundary];
   const regionB = [...points, ...ccwBoundary];
   return [regionA, regionB];
 }
+
+const INITIAL_STATUS =
+  'Click inside the image to draw a cut (close via start point / Close shape), or click outside to start on the image edge.';
 
 export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -151,12 +164,11 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
 
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [points, setPoints] = useState<Point[]>([]);
+  const [cutMode, setCutMode] = useState<CutMode>(null);
   const [finished, setFinished] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState<'A' | 'B' | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
-  const [status, setStatus] = useState(
-    'Click outside the image to set a start point on the edge, draw the cut line, then click outside again to finish.',
-  );
+  const [status, setStatus] = useState(INITIAL_STATUS);
 
   useEffect(() => {
     const img = new Image();
@@ -188,16 +200,35 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0);
 
-    const regions = finished ? buildRegions(points, canvas.width, canvas.height) : null;
-    if (regions && selectedRegion) {
-      const poly = selectedRegion === 'A' ? regions[0] : regions[1];
+    if (finished && selectedRegion) {
       ctx.save();
       ctx.fillStyle = 'rgba(214, 69, 69, 0.35)';
-      ctx.beginPath();
-      ctx.moveTo(poly[0].x, poly[0].y);
-      for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
-      ctx.closePath();
-      ctx.fill();
+
+      if (cutMode === 'polygon') {
+        ctx.beginPath();
+        if (selectedRegion === 'B') {
+          ctx.moveTo(0, 0);
+          ctx.lineTo(canvas.width, 0);
+          ctx.lineTo(canvas.width, canvas.height);
+          ctx.lineTo(0, canvas.height);
+          ctx.closePath();
+        }
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.closePath();
+        ctx.fill('evenodd');
+      } else {
+        const regions = buildRegions(points, canvas.width, canvas.height);
+        if (regions) {
+          const poly = selectedRegion === 'A' ? regions[0] : regions[1];
+          ctx.beginPath();
+          ctx.moveTo(poly[0].x, poly[0].y);
+          for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
       ctx.restore();
     }
 
@@ -209,10 +240,20 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
       for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
-      if (!finished && hover) {
+      if (finished && cutMode === 'polygon') {
+        ctx.closePath();
+      } else if (!finished && hover) {
         ctx.lineTo(hover.x, hover.y);
       }
       ctx.stroke();
+
+      if (!finished && points.length >= 3 && !isOnEdge(points[0], canvas.width, canvas.height)) {
+        ctx.beginPath();
+        ctx.arc(points[0].x, points[0].y, Math.max(10, 10 / display.scale), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(245, 197, 66, 0.85)';
+        ctx.lineWidth = Math.max(1.5, 1.5 / display.scale);
+        ctx.stroke();
+      }
 
       for (let i = 0; i < points.length; i++) {
         const p = points[i];
@@ -227,7 +268,7 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
       }
       ctx.restore();
     }
-  }, [image, display, points, finished, hover, selectedRegion]);
+  }, [image, display, points, cutMode, finished, hover, selectedRegion]);
 
   function getPointerInfo(event: React.MouseEvent<HTMLDivElement>): { point: Point; outside: boolean } | null {
     if (!display || !canvasRef.current) return null;
@@ -243,19 +284,60 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
     return { point, outside };
   }
 
+  function closeInteriorPolygon() {
+    if (!canvasRef.current || finished) return;
+    const w = canvasRef.current.width;
+    const h = canvasRef.current.height;
+
+    const cleaned: Point[] = [];
+    for (const p of points) {
+      if (!cleaned.length || !samePoint(cleaned[cleaned.length - 1], p)) {
+        cleaned.push({ x: clamp(p.x, 0.5, w - 0.5), y: clamp(p.y, 0.5, h - 0.5) });
+      }
+    }
+    if (cleaned.length > 1 && samePoint(cleaned[0], cleaned[cleaned.length - 1])) {
+      cleaned.pop();
+    }
+
+    if (cleaned.length < 3 || polygonArea(cleaned) < 4) {
+      setStatus('Inner shape needs at least 3 non-collinear points — add points further apart or press Esc to reset.');
+      return;
+    }
+
+    setPoints(cleaned);
+    setCutMode('polygon');
+    setFinished(true);
+    setHover(null);
+    setSelectedRegion(null);
+    setStatus('Shape closed. Click inside or outside the shape to choose which part to remove (red), then press Delete/Backspace or “Remove selected”.');
+  }
+
   function handleClick(event: React.MouseEvent<HTMLDivElement>) {
     const info = getPointerInfo(event);
     if (!info || !canvasRef.current) return;
     const { point, outside } = info;
+    const w = canvasRef.current.width;
+    const h = canvasRef.current.height;
 
     if (finished) {
-      const regions = buildRegions(points, canvasRef.current.width, canvasRef.current.height);
-      if (!regions) return;
-      // Use a point slightly inset from edge for reliable hit testing.
       const testPoint = {
-        x: clamp(point.x, 0.5, canvasRef.current.width - 0.5),
-        y: clamp(point.y, 0.5, canvasRef.current.height - 0.5),
+        x: clamp(point.x, 0.5, w - 0.5),
+        y: clamp(point.y, 0.5, h - 0.5),
       };
+
+      if (cutMode === 'polygon') {
+        const hitInside = pointInPolygon(testPoint, points);
+        setSelectedRegion(hitInside ? 'A' : 'B');
+        setStatus(
+          hitInside
+            ? 'Inside of shape selected (red). Press Delete/Backspace or “Remove selected” to remove the inside.'
+            : 'Outside of shape selected (red). Press Delete/Backspace or “Remove selected” to keep only the inside shape.',
+        );
+        return;
+      }
+
+      const regions = buildRegions(points, w, h);
+      if (!regions) return;
       const hitA = pointInPolygon(testPoint, regions[0]);
       const hitB = pointInPolygon(testPoint, regions[1]);
       const pick: 'A' | 'B' = hitA ? 'A' : hitB ? 'B' : selectedRegion ?? 'A';
@@ -264,34 +346,54 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
       return;
     }
 
-    if (points.length === 0 && !outside) {
-      setStatus('Start by clicking outside the image to place the start point on the edge.');
+    const startOnEdge = points.length > 0 && isOnEdge(points[0], w, h);
+    const closeThreshold = display ? Math.max(4, 12 / display.scale) : 8;
+
+    if (!outside && points.length >= 3 && !startOnEdge && distance(point, points[0]) <= closeThreshold) {
+      closeInteriorPolygon();
       return;
     }
 
-    // Ignore duplicate point
     if (points.length > 0 && samePoint(point, points[points.length - 1])) return;
 
     const next = [...points, point];
-    const isEdgePoint = outside || isOnEdge(point, canvasRef.current.width, canvasRef.current.height);
-    const hasStartOnEdge = points.length > 0 && isOnEdge(points[0], canvasRef.current.width, canvasRef.current.height);
+    const isEdgePoint = outside || isOnEdge(point, w, h);
 
-    // Finish when second edge point is placed (and we have a start edge point).
-    if (isEdgePoint && hasStartOnEdge && next.length >= 2) {
-      if (samePoint(next[0], next[next.length - 1])) return;
-      setPoints(next);
-      setFinished(true);
-      setHover(null);
-      setSelectedRegion(null);
-      setStatus('Cut finished. Click a part to select it, then press Delete/Backspace to remove it.');
-      return;
+    if (isEdgePoint && points.length > 0) {
+      const startAnchor = startOnEdge ? points[0] : nearestRectEdgePoint(points[0], w, h);
+      const endPoint = next[next.length - 1];
+
+      if (!samePoint(startAnchor, endPoint)) {
+        const candidate = startOnEdge ? next : [startAnchor, ...next];
+        const regions = buildRegions(candidate, w, h);
+
+        if (
+          regions &&
+          polygonArea(regions[0]) >= 1 &&
+          polygonArea(regions[1]) >= 1
+        ) {
+          setPoints(candidate);
+          setCutMode('edge');
+          setFinished(true);
+          setHover(null);
+          setSelectedRegion(null);
+          setStatus('Cut finished. Click a part to select it (red), then press Delete/Backspace to remove it.');
+          return;
+        }
+      }
     }
 
     setPoints(next);
     if (next.length === 1) {
-      setStatus('Start point set on edge. Draw the cut line, then click outside the image to finish.');
+      if (startOnEdge || isOnEdge(next[0], w, h)) {
+        setStatus('Start point set on edge. Draw the cut line, then click outside the image (or another edge) to finish.');
+      } else {
+        setStatus('Started inside the image. Keep drawing, then click outside to cut through to the edge, or click the start point (or “Close shape”) for an inner shape.');
+      }
+    } else if (!startOnEdge && next.length >= 3) {
+      setStatus('Drawing… Click outside to cut to the edge, or click the yellow start point (or “Close shape” / Enter) to close an inner shape.');
     } else {
-      setStatus('Drawing cut line… Click outside the image to set the end point and finish.');
+      setStatus('Drawing cut line… Click outside the image (or on another edge) to finish.');
     }
   }
 
@@ -303,38 +405,66 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
 
   function removeSelected() {
     if (!image || !finished || !selectedRegion || points.length < 2) return;
-    const regions = buildRegions(points, image.naturalWidth, image.naturalHeight);
-    if (!regions) return;
-    const removePoly = selectedRegion === 'A' ? regions[0] : regions[1];
+    const w = image.naturalWidth;
+    const h = image.naturalHeight;
+
+    let removePoly: Point[] | null = null;
+    if (cutMode !== 'polygon') {
+      const regions = buildRegions(points, w, h);
+      if (!regions) return;
+      removePoly = selectedRegion === 'A' ? regions[0] : regions[1];
+    }
 
     const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(image, 0, 0);
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = ctx.getImageData(0, 0, w, h);
     const px = data.data;
 
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const p of removePoly) {
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
+    const bboxSource =
+      cutMode === 'polygon'
+        ? selectedRegion === 'A'
+          ? points
+          : null
+        : removePoly;
+
+    let minX = 0;
+    let minY = 0;
+    let maxX = w - 1;
+    let maxY = h - 1;
+    if (bboxSource) {
+      minX = Infinity;
+      minY = Infinity;
+      maxX = -Infinity;
+      maxY = -Infinity;
+      for (const p of bboxSource) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      minX = Math.max(0, Math.floor(minX));
+      minY = Math.max(0, Math.floor(minY));
+      maxX = Math.min(w - 1, Math.ceil(maxX));
+      maxY = Math.min(h - 1, Math.ceil(maxY));
     }
-    minX = Math.max(0, Math.floor(minX));
-    minY = Math.max(0, Math.floor(minY));
-    maxX = Math.min(canvas.width - 1, Math.ceil(maxX));
-    maxY = Math.min(canvas.height - 1, Math.ceil(maxY));
 
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
-        if (pointInPolygon({ x: x + 0.5, y: y + 0.5 }, removePoly)) {
-          px[(y * canvas.width + x) * 4 + 3] = 0;
+        const index = (y * w + x) * 4;
+        if (px[index + 3] === 0) continue;
+        const test = { x: x + 0.5, y: y + 0.5 };
+        const shouldRemove =
+          cutMode === 'polygon'
+            ? selectedRegion === 'A'
+              ? pointInPolygon(test, points)
+              : !pointInPolygon(test, points)
+            : removePoly !== null && pointInPolygon(test, removePoly);
+        if (shouldRemove) {
+          px[index + 3] = 0;
         }
       }
     }
@@ -342,15 +472,15 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
     ctx.putImageData(data, 0, 0);
     const nextDataUrl = canvas.toDataURL('image/png');
 
-    // Apply to the working image but keep editor open for more cuts.
     const nextImage = new Image();
     nextImage.onload = () => {
       setImage(nextImage);
       setPoints([]);
+      setCutMode(null);
       setFinished(false);
       setSelectedRegion(null);
       setHover(null);
-      setStatus('Cut applied. Click outside the image to start another cut, or finish manual cutout.');
+      setStatus('Cut applied. Start the next cut anywhere inside or outside the image, or click Finish manual cutout.');
     };
     nextImage.src = nextDataUrl;
     onApplyRef.current(nextDataUrl);
@@ -363,20 +493,25 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
         event.stopPropagation();
         if (!finished && points.length > 0) {
           setPoints([]);
+          setCutMode(null);
           setHover(null);
           setSelectedRegion(null);
-          setStatus('Points cleared. Click outside the image to set a start point on the edge.');
+          setStatus(INITIAL_STATUS);
         } else if (finished) {
           setFinished(false);
+          setCutMode(null);
           setSelectedRegion(null);
-          setStatus('Cut reopened. Adjust by resetting or continue drawing from scratch.');
-          // Easier to reset fully for now
           setPoints([]);
           setHover(null);
-          setStatus('Points cleared. Click outside the image to set a start point on the edge.');
+          setStatus('Cut cleared (nothing removed yet). Start a new cut inside or outside the image.');
         } else {
           onClose();
         }
+        return;
+      }
+      if (event.key === 'Enter' && !finished && points.length >= 3) {
+        event.preventDefault();
+        closeInteriorPolygon();
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && finished && selectedRegion) {
@@ -392,19 +527,26 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [finished, selectedRegion, points, image, onClose]);
+  }, [finished, cutMode, points, selectedRegion, image, onClose]);
 
   function reset() {
     setPoints([]);
+    setCutMode(null);
     setFinished(false);
     setSelectedRegion(null);
     setHover(null);
-    setStatus('Click outside the image to set a start point on the edge, draw the cut line, then click outside again to finish.');
+    setStatus(INITIAL_STATUS);
   }
 
   function finishManualCutout() {
     onClose();
   }
+
+  const canCloseShape =
+    !finished &&
+    points.length >= 3 &&
+    Boolean(image) &&
+    !isOnEdge(points[0], image?.naturalWidth ?? 0, image?.naturalHeight ?? 0);
 
   return (
     <div
@@ -445,15 +587,23 @@ export default function ManualCutoutEditor({ imageDataUrl, onApply, onClose }: P
             <button type="button" onClick={reset}>Reset points</button>
             <button
               type="button"
+              disabled={!canCloseShape}
+              title="Close the current inside points into a closed shape (also Enter or clicking the start point)"
+              onClick={closeInteriorPolygon}
+            >
+              Close shape
+            </button>
+            <button
+              type="button"
               disabled={!finished || !selectedRegion}
               onClick={removeSelected}
             >
               Remove selected
             </button>
+            <span className="hint">Start inside (close via start / Close shape / Enter) or outside for edge cuts. Click a side to select, Delete removes. Ctrl+Z last point, Esc reset/close.</span>
             <button type="button" className="primary-button" onClick={finishManualCutout}>
               Finish manual cutout
             </button>
-            <span className="hint">Click outside image to start/end on edge. Click a side to select. Delete removes. Ctrl+Z undoes point. Esc resets/closes.</span>
           </div>
         </div>
       </section>
