@@ -4,4 +4,4 @@ members = ["src-tauri", "background_removal_tool"]
 
 [workspace.package]
 edition = "2021"
-version = "0.1.1"
+version = "0.1.2"
