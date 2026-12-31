@@ -14,13 +14,13 @@ import type { PlantInstance, Point, ZoneKind } from '../types/garden';
 Konva.dragButtons = [0];
 
 const zoneColors: Record<ZoneKind, string> = {
-  grass: '#a9d07a',
-  flowerbed: '#b87a4b',
-  path: '#d6cfbd',
-  soil: '#8a6244',
-  water: '#79b8d6',
-  paved: '#b9b7af',
-  inaccessible: '#8e9491',
+  grass: '#aeca8c',
+  flowerbed: '#aa7e5c',
+  path: '#d4cfc2',
+  soil: '#81644f',
+  water: '#86b4c9',
+  paved: '#b8b7b1',
+  inaccessible: '#8f9391',
 };
 
 const PLAN_BACKGROUND_COLOR = '#f6f3e8';

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Leaf, Plus, Trash, X } from 'lucide-react';
+﻿import { useEffect, useRef, useState } from 'react';
+import { Leaf, Plus, Trash, Upload, X } from 'lucide-react';
 import { halfMonthLabel } from '../lib/bloom';
 import { createId } from '../lib/id';
 import { formatDiameter } from '../lib/plantDraft';
-import { deleteSpecies } from '../lib/plantRepository';
+import { isDuplicateImportedPlant, parsePlantImportFile } from '../lib/plantImport';
+import { deleteSpecies, saveSpecies } from '../lib/plantRepository';
 import { useEditorStore } from '../store/useEditorStore';
 import { usePlantStore } from '../store/usePlantStore';
 import type { PlantSpecies } from '../types/garden';
@@ -31,6 +32,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('Ready');
   const [busy, setBusy] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     void loadSpecies();
@@ -59,17 +61,17 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
   }
 
   async function handleDelete(record: PlantSpecies) {
-    if (!window.confirm(`Delete “${record.name}” from the plant database?`)) {
+    if (!window.confirm(`Delete "${record.name}" from the plant database?`)) {
       return;
     }
 
     setBusy(true);
-    setStatus('Deleting…');
+    setStatus('Deleting...');
 
     try {
       await deleteSpecies(record.id);
       await loadSpecies();
-      setStatus(`Deleted “${record.name}”`);
+      setStatus(`Deleted "${record.name}"`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -77,6 +79,75 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
     }
   }
 
+  async function handleImportFile(file: File) {
+    setBusy(true);
+    setStatus('Reading import file...');
+
+    try {
+      const imported = await parsePlantImportFile(file);
+      if (imported.length === 0) {
+        setStatus('No plants found in file');
+        return;
+      }
+
+      const existing = usePlantStore.getState().species;
+      const duplicates = imported.filter(
+        (plant, index) =>
+          existing.some((entry) => isDuplicateImportedPlant(plant, entry)) ||
+          imported.slice(0, index).some((entry) => isDuplicateImportedPlant(plant, entry)),
+      );
+      let toImport = imported;
+      let skipped = 0;
+
+      if (duplicates.length > 0) {
+        const addDuplicates = window.confirm(
+          `Found ${duplicates.length} duplicate ${duplicates.length === 1 ? 'entry' : 'entries'} (same name and color already in database or repeated in file).\n\nOK = add duplicates too\nCancel = skip duplicates (other plants are still imported)`,
+        );
+        if (!addDuplicates) {
+          const seen: { name: string; color: string }[] = [...existing];
+          toImport = [];
+          for (const plant of imported) {
+            if (seen.some((entry) => isDuplicateImportedPlant(plant, entry))) {
+              skipped += 1;
+              continue;
+            }
+            toImport.push(plant);
+            seen.push({ name: plant.name, color: plant.color });
+          }
+        }
+      }
+
+      if (toImport.length === 0) {
+        setStatus(`No plants imported (${skipped} duplicates skipped)`);
+        return;
+      }
+
+      setStatus('Importing plants...');
+      let created = 0;
+      for (const plant of toImport) {
+        const record: PlantSpecies = {
+          id: createId('plant'),
+          name: plant.name,
+          color: plant.color,
+          imageData: '',
+          originalImageData: '',
+          bloomHalfMonths: plant.bloomHalfMonths,
+          radiusCm: plant.diameterCm / 2,
+          heightCm: plant.heightCm,
+        };
+        await saveSpecies(record);
+        created += 1;
+      }
+
+      await loadSpecies();
+      const skippedNote = skipped > 0 ? `, skipped ${skipped} duplicates` : '';
+      setStatus(`Imported ${created} ${created === 1 ? 'plant' : 'plants'} from "${file.name}"${skippedNote}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function handleSaved(record: PlantSpecies, updatedPlacedCount: number) {
     try {
       await loadSpecies();
@@ -88,8 +159,8 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
     const plantWord = updatedPlacedCount === 1 ? 'plant' : 'plants';
     const summary =
       updatedPlacedCount > 0
-        ? `Saved “${record.name}” · updated ${updatedPlacedCount} placed ${plantWord}`
-        : `Saved “${record.name}”`;
+        ? `Saved "${record.name}" - updated ${updatedPlacedCount} placed ${plantWord}`
+        : `Saved "${record.name}"`;
     setStatus(summary);
 
     if (updatedPlacedCount > 0) {
@@ -98,7 +169,6 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
       );
     }
   }
-
   const normalizedQuery = query.trim().toLowerCase();
   const filteredSpecies = normalizedQuery
     ? species.filter((record) => record.name.toLowerCase().includes(normalizedQuery))
@@ -135,11 +205,32 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
                 type="text"
                 className="plant-filter-input"
                 value={query}
-                placeholder="Filter plants…"
+                placeholder="Filter plants..."
                 aria-label="Filter plants"
                 disabled={species.length === 0}
                 onChange={(event) => setQuery(event.target.value)}
               />
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".csv,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                style={{ display: 'none' }}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) void handleImportFile(file);
+                }}
+              />
+              <button
+                type="button"
+                className="add-plant-button"
+                disabled={busy}
+                onClick={() => importInputRef.current?.click()}
+                title="Import plants from .xlsx or .csv (columns: Name, Blühmonate, Farbe_Hex, Höhe_cm)"
+              >
+                <Upload size={14} />
+                Import table
+              </button>
               <button
                 type="button"
                 className="add-plant-button"
@@ -154,10 +245,9 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
 
           <div className="plant-list">
             {species.length === 0 ? (
-              <p className="hint">No plants yet. Click “Add plant” to open the plant editor.</p>
+              <p className="hint">No plants yet. Click Add plant to open the plant editor, or use Import table.</p>
             ) : filteredSpecies.length === 0 ? (
-              <p className="hint">No plants match “{query.trim()}”.</p>
-            ) : (
+              <p className="hint">No plants match "{query.trim()}".</p>            ) : (
               <div className="plant-table-wrap">
                 <table>
                   <thead>
@@ -240,3 +330,7 @@ export default function PlantDatabase({ onClose, onPlace }: PlantDatabaseProps) 
     </div>
   );
 }
+
+
+
+
