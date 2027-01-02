@@ -1476,3 +1476,110 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+.plan-import-modal {
+  width: min(1200px, 96vw);
+  max-height: min(920px, 94vh);
+}
+
+.plan-import-modal .plant-database-body {
+  overflow: auto;
+}
+
+.plan-import-actions .import-button {
+  margin-left: auto;
+  padding: 0 14px;
+  border-color: #9ec2a9;
+  background: #dcebe0;
+  color: #2c5c3c;
+  font-weight: 600;
+}
+
+.plan-import-actions .import-button:hover:not(:disabled) {
+  background: #cfe4d5;
+}
+
+.import-kind-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.import-kind-toggle button {
+  height: 28px;
+  border: 1px solid #c8d3c5;
+  border-radius: 5px;
+  background: #fff;
+  color: #4c5b4f;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.import-kind-toggle button.active {
+  border-color: #7ea78a;
+  background: #d7e9dc;
+  color: #234d31;
+  font-weight: 600;
+}
+
+.plan-import-preview {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #c8d3c5;
+  border-radius: 8px;
+  background: #ecebe2;
+  overflow: hidden;
+}
+
+.plan-import-preview canvas {
+  display: block;
+}
+
+.plan-import-preview.is-pan-ready canvas {
+  cursor: grab;
+}
+
+.plan-import-preview.is-panning canvas {
+  cursor: grabbing;
+}
+
+.plan-import-zoom-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #c8d3c5;
+  border-radius: 6px;
+  background: rgba(248, 250, 245, 0.94);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.plan-import-zoom-controls button {
+  height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 1px solid #c8d3c5;
+  border-radius: 4px;
+  background: #fff;
+  color: #334136;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.plan-import-zoom-controls button:hover:not(:disabled) {
+  background: #e7eee5;
+}
+
+.plan-import-zoom-controls span {
+  min-width: 38px;
+  text-align: center;
+  font-size: 11px;
+  color: #425044;
+}

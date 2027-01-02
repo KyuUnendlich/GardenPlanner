@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createId } from '../lib/id';
 import { combineZonePolygons, zoneCombineStaticError } from '../lib/zoneGeometry';
-import type { GardenPlan, PlantInstance, Point, Zone } from '../types/garden';
+import type { GardenPlan, Measurement, PlantInstance, Point, Zone } from '../types/garden';
 
 const HISTORY_LIMIT = 100;
 
@@ -35,6 +35,7 @@ const initialPlan: GardenPlan = {
     },
   ],
   plants: [],
+  measurements: [],
 };
 
 type GardenState = {
@@ -63,6 +64,9 @@ type GardenState = {
     onlyMatchingSize?: { radiusCm: number; heightCm: number },
   ) => number;
   deletePlant: (plantId: string) => void;
+  addMeasurement: (measurement: Measurement) => void;
+  updateMeasurement: (measurementId: string, patch: Partial<Omit<Measurement, 'id'>>) => void;
+  deleteMeasurement: (measurementId: string) => void;
   undo: () => void;
   redo: () => void;
 };
@@ -306,6 +310,42 @@ export const useGardenStore = create<GardenState>((set, get) => {
       commit((plan) => ({
         ...plan,
         plants: plan.plants.filter((plant) => plant.id !== plantId),
+      })),
+    addMeasurement: (measurement) =>
+      commit((plan) => ({
+        ...plan,
+        measurements: [...(plan.measurements ?? []), measurement],
+      })),
+    updateMeasurement: (measurementId, patch) =>
+      commit((plan) => {
+        const measurements = (plan.measurements ?? []).map((item) => {
+          if (item.id !== measurementId) {
+            return item;
+          }
+
+          const next = { ...item, ...patch };
+          if (
+            next.a.x === item.a.x
+            && next.a.y === item.a.y
+            && next.b.x === item.b.x
+            && next.b.y === item.b.y
+          ) {
+            return item;
+          }
+
+          return next;
+        });
+
+        if (measurements.every((item, index) => item === (plan.measurements ?? [])[index])) {
+          return plan;
+        }
+
+        return { ...plan, measurements };
+      }),
+    deleteMeasurement: (measurementId) =>
+      commit((plan) => ({
+        ...plan,
+        measurements: (plan.measurements ?? []).filter((item) => item.id !== measurementId),
       })),
     undo: () => {
       const { plan, past, future } = get();

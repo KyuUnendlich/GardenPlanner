@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
+  ArrowDownToLine,
   Box,
   Check,
   Clipboard,
@@ -17,6 +18,7 @@ import {
   PenTool,
   Redo2,
   RefreshCw,
+  Ruler,
   Save,
   Sprout,
   Square,
@@ -81,6 +83,7 @@ function IconButton({
 type ToolbarProps = {
   busy: boolean;
   onOpenSavedPlans: (anchor: { left: number; top: number } | null) => void;
+  onOpenPlanImport: () => void;
   onOpenPlants: () => void;
   onSave: () => void;
   onNew: () => void;
@@ -100,6 +103,7 @@ function isZoneTool(tool: DrawingTool): boolean {
 export default function Toolbar({
   busy,
   onOpenSavedPlans,
+  onOpenPlanImport,
   onOpenPlants,
   onSave,
   onNew,
@@ -230,6 +234,9 @@ export default function Toolbar({
             <Database size={18} />
           </IconButton>
         </span>
+        <IconButton label="Import parts from another plan" disabled={busy} onClick={onOpenPlanImport}>
+          <ArrowDownToLine size={18} />
+        </IconButton>
         <IconButton label="Save plan to app library" tone="save" disabled={busy} onClick={onSave}>
           <Save size={18} />
         </IconButton>
@@ -272,6 +279,13 @@ export default function Toolbar({
             {item.icon}
           </IconButton>
         ))}
+        <IconButton
+          label="Measure distance"
+          active={tool === 'measure'}
+          onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')}
+        >
+          <Ruler size={18} />
+        </IconButton>
       </div>
 
       <span className="toolbar-separator" />

@@ -67,6 +67,7 @@ type OverlayLabel = {
   text: string;
   active?: boolean;
   alignRight?: boolean;
+  tone?: 'green' | 'blue';
 };
 
 type InfoRow = {
@@ -122,6 +123,12 @@ function round2(value: number): number {
 
 function formatCm(value: number): string {
   return String(Math.round(value * 10) / 10);
+}
+
+function formatMeasurementLabel(lengthCm: number): string {
+  return lengthCm >= 100
+    ? `${(lengthCm / 100).toFixed(2)} m (${formatCm(lengthCm)} cm)`
+    : `${formatCm(lengthCm)} cm`;
 }
 
 function formatSignedCm(value: number): string {
@@ -216,6 +223,9 @@ export default function PlanCanvas({
   const deleteItems = useGardenStore((state) => state.deleteItems);
   const addPlant = useGardenStore((state) => state.addPlant);
   const updatePlant = useGardenStore((state) => state.updatePlant);
+  const addMeasurement = useGardenStore((state) => state.addMeasurement);
+  const updateMeasurement = useGardenStore((state) => state.updateMeasurement);
+  const deleteMeasurement = useGardenStore((state) => state.deleteMeasurement);
   const undo = useGardenStore((state) => state.undo);
   const redo = useGardenStore((state) => state.redo);
 
@@ -237,6 +247,8 @@ export default function PlanCanvas({
   const addDraftPoint = useEditorStore((state) => state.addDraftPoint);
   const finishDraft = useEditorStore((state) => state.finishDraft);
   const cancelDraft = useEditorStore((state) => state.cancelDraft);
+  const selectedMeasurementId = useEditorStore((state) => state.selectedMeasurementId);
+  const setSelectedMeasurementId = useEditorStore((state) => state.setSelectedMeasurementId);
   const copySelection = useEditorStore((state) => state.copySelection);
   const pasteClipboard = useEditorStore((state) => state.pasteClipboard);
   const duplicateSelection = useEditorStore((state) => state.duplicateSelection);
@@ -251,6 +263,12 @@ export default function PlanCanvas({
   const [viewport, setViewport] = useState({ width: 900, height: 650 });
   const [hoverPoint, setHoverPoint] = useState<Point | null>(null);
   const [rectangleStart, setRectangleStart] = useState<Point | null>(null);
+  const [measureStart, setMeasureStart] = useState<Point | null>(null);
+  const [measurementEndpointDrag, setMeasurementEndpointDrag] = useState<{
+    measurementId: string;
+    end: 'a' | 'b';
+    point: Point;
+  } | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panStart, setPanStart] = useState<{
     pointerX: number;
@@ -283,6 +301,13 @@ export default function PlanCanvas({
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const vertexDragNodeRef = useRef<KonvaNode | null>(null);
   const cancelZonePointDragRef = useRef(false);
+  const measurementHandleDragRef = useRef<{
+    measurementId: string;
+    end: 'a' | 'b';
+    node: KonvaNode;
+    original: Point;
+  } | null>(null);
+  const cancelMeasurementHandleDragRef = useRef(false);
   const suppressClickRef = useRef(false);
   const spaceRef = useRef(false);
   const panStartRef = useRef(panStart);
@@ -291,6 +316,12 @@ export default function PlanCanvas({
 
   panStartRef.current = panStart;
   marqueeRef.current = marquee;
+
+  useEffect(() => {
+    if (tool !== 'measure') {
+      setMeasureStart(null);
+    }
+  }, [tool]);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -594,6 +625,12 @@ export default function PlanCanvas({
     return () => window.removeEventListener('mouseup', handleWindowMouseUp);
   });
 
+  function deleteMeasurementById(id: string) {
+    if ((plan.measurements ?? []).some((item) => item.id === id)) {
+      deleteMeasurement(id);
+    }
+  }
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (isEditableTarget(event.target)) {
@@ -652,8 +689,18 @@ export default function PlanCanvas({
           cancelZonePointDragRef.current = false;
         }
 
+        if (measurementHandleDragRef.current) {
+          const node = measurementHandleDragRef.current.node;
+          cancelMeasurementHandleDragRef.current = true;
+          node.stopDrag();
+          cancelMeasurementHandleDragRef.current = false;
+        }
+
+        setMeasurementEndpointDrag(null);
         cancelDraft();
         setRectangleStart(null);
+        setMeasureStart(null);
+        setSelectedMeasurementId(null);
         setGroupDrag(null);
         setMarquee(null);
         setPanStart(null);
@@ -666,6 +713,13 @@ export default function PlanCanvas({
 
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
+
+        if (selectedMeasurementId) {
+          deleteMeasurementById(selectedMeasurementId);
+          setSelectedMeasurementId(null);
+          return;
+        }
+
         handleDeleteSelection();
       }
     }
@@ -688,6 +742,10 @@ export default function PlanCanvas({
     setSelectedSpeciesId,
     setTool,
     clearSelection,
+    selectedMeasurementId,
+    setSelectedMeasurementId,
+    plan.measurements,
+    deleteMeasurement,
   ]);
 
   function handleStageClick(event: KonvaEventObject<MouseEvent>) {
@@ -765,6 +823,17 @@ export default function PlanCanvas({
       return;
     }
 
+    if (tool === 'measure') {
+      const targetName = event.target.name();
+
+      if (targetName === 'measurement-line' || targetName === 'measurement-handle') {
+        return;
+      }
+
+      setMeasureStart(getSnappedPointerCm(stage));
+      return;
+    }
+
     if (tool === 'rectangle') {
       if (zoneEditingEnabled) {
         setRectangleStart(getSnappedPointerCm(stage));
@@ -826,6 +895,21 @@ export default function PlanCanvas({
 
   function handleStageMouseUp(event: KonvaEventObject<MouseEvent>) {
     if (event.evt.button !== 0) {
+      return;
+    }
+
+    if (measureStart && tool === 'measure') {
+      const end = getSnappedPointerCm(event.target.getStage());
+
+      if (end && segmentLengthCm(measureStart, end) >= 10) {
+        addMeasurement({
+          id: createId('measurement'),
+          a: measureStart,
+          b: end,
+        });
+      }
+
+      setMeasureStart(null);
       return;
     }
 
@@ -1069,6 +1153,15 @@ export default function PlanCanvas({
       ]
     : [];
 
+  const measurementLines = (plan.measurements ?? []).map((item) =>
+    measurementEndpointDrag?.measurementId === item.id
+      ? { ...item, [measurementEndpointDrag.end]: measurementEndpointDrag.point }
+      : item,
+  );
+  const activeMeasurement = measureStart && hoverPoint
+    ? { a: measureStart, b: hoverPoint }
+    : null;
+
   const overlayLabels: OverlayLabel[] = [];
   const pushSegmentLabel = (
     id: string,
@@ -1077,6 +1170,8 @@ export default function PlanCanvas({
     text: string,
     active: boolean,
     offsetPx = 18,
+    minLengthPx = 18,
+    tone: 'green' | 'blue' = 'green',
   ) => {
     const ax = a.x * pxPerCm + origin.x;
     const ay = a.y * pxPerCm + origin.y;
@@ -1084,7 +1179,7 @@ export default function PlanCanvas({
     const by = b.y * pxPerCm + origin.y;
     const lengthPx = Math.hypot(bx - ax, by - ay);
 
-    if (lengthPx < 18) {
+    if (lengthPx < minLengthPx) {
       return;
     }
 
@@ -1099,8 +1194,35 @@ export default function PlanCanvas({
       y: my + ny * offsetPx,
       text,
       active,
+      tone,
     });
   };
+
+  for (const item of measurementLines) {
+    pushSegmentLabel(
+      `measure-${item.id}`,
+      item.a,
+      item.b,
+      formatMeasurementLabel(segmentLengthCm(item.a, item.b)),
+      false,
+      18,
+      2,
+      'blue',
+    );
+  }
+
+  if (activeMeasurement) {
+    pushSegmentLabel(
+      'measure-active',
+      activeMeasurement.a,
+      activeMeasurement.b,
+      formatMeasurementLabel(segmentLengthCm(activeMeasurement.a, activeMeasurement.b)),
+      true,
+      18,
+      2,
+      'blue',
+    );
+  }
 
   for (let index = 0; index < draftPoints.length - 1; index += 1) {
     const a = draftPoints[index];
@@ -1189,6 +1311,22 @@ export default function PlanCanvas({
           { label: 'Zoom', value: `${Math.round(zoom * 100)}%` },
         ],
         hint: 'Release to stop panning',
+      };
+    }
+
+    if (tool === 'measure') {
+      return {
+        title: 'Measure distance',
+        rows: [
+          {
+            label: 'Length',
+            value: activeMeasurement
+              ? formatMeasurementLabel(segmentLengthCm(activeMeasurement.a, activeMeasurement.b))
+              : 'Drag to draw',
+          },
+          { label: 'Lines', value: String((plan.measurements ?? []).length) },
+        ],
+        hint: 'Drag to add a line · click a line to select · Delete removes it · Ctrl+Z/Y undo/redo · save plan to keep lines',
       };
     }
 
@@ -1403,28 +1541,34 @@ export default function PlanCanvas({
           />
 
           {showGrid
-            ? gridXs.map((x, index) => (
-                <Line
-                  key={`grid-x-${x}`}
-                  points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
-                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                  strokeWidth={1}
-                  opacity={Math.min(1, gridOpacity)}
-                  listening={false}
-                />
-              ))
+            ? gridXs.map((x, index) => {
+                const major = index % 5 === 0;
+                return (
+                  <Line
+                    key={`grid-x-${x}`}
+                    points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
+                    stroke={getGridStroke(major ? '#97ab8d' : '#e2e8dd', gridOpacity)}
+                    strokeWidth={major ? 2.25 : 0.75}
+                    opacity={Math.min(1, major ? gridOpacity * 1.1 : gridOpacity)}
+                    listening={false}
+                  />
+                );
+              })
             : null}
           {showGrid
-            ? gridYs.map((y, index) => (
-                <Line
-                  key={`grid-y-${y}`}
-                  points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
-                  stroke={getGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                  strokeWidth={1}
-                  opacity={Math.min(1, gridOpacity)}
-                  listening={false}
-                />
-              ))
+            ? gridYs.map((y, index) => {
+                const major = index % 5 === 0;
+                return (
+                  <Line
+                    key={`grid-y-${y}`}
+                    points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
+                    stroke={getGridStroke(major ? '#97ab8d' : '#e2e8dd', gridOpacity)}
+                    strokeWidth={major ? 2.25 : 0.75}
+                    opacity={Math.min(1, major ? gridOpacity * 1.1 : gridOpacity)}
+                    listening={false}
+                  />
+                );
+              })
             : null}
 
           {renderZones.map((zone) => {
@@ -1603,28 +1747,176 @@ export default function PlanCanvas({
           })}
 
           {showGrid && gridOverlayOpacity > 0
-            ? gridXs.map((x, index) => (
-                <Line
-                  key={`grid-overlay-x-${x}`}
-                  points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
-                  stroke={getOverlayGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                  strokeWidth={1}
-                  opacity={gridOverlayOpacity}
-                  listening={false}
-                />
-              ))
+            ? gridXs.map((x, index) => {
+                const major = index % 5 === 0;
+                return (
+                  <Line
+                    key={`grid-overlay-x-${x}`}
+                    points={[x * pxPerCm, 0, x * pxPerCm, heightPx]}
+                    stroke={getOverlayGridStroke(major ? '#97ab8d' : '#e2e8dd', gridOpacity)}
+                    strokeWidth={major ? 2.25 : 0.75}
+                    opacity={Math.min(1, major ? gridOverlayOpacity * 1.1 : gridOverlayOpacity)}
+                    listening={false}
+                  />
+                );
+              })
             : null}
           {showGrid && gridOverlayOpacity > 0
-            ? gridYs.map((y, index) => (
+            ? gridYs.map((y, index) => {
+                const major = index % 5 === 0;
+                return (
+                  <Line
+                    key={`grid-overlay-y-${y}`}
+                    points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
+                    stroke={getOverlayGridStroke(major ? '#97ab8d' : '#e2e8dd', gridOpacity)}
+                    strokeWidth={major ? 2.25 : 0.75}
+                    opacity={Math.min(1, major ? gridOverlayOpacity * 1.1 : gridOverlayOpacity)}
+                    listening={false}
+                  />
+                );
+              })
+            : null}
+
+          {measurementLines.map((item) => {
+            const ax = item.a.x * pxPerCm;
+            const ay = item.a.y * pxPerCm;
+            const bx = item.b.x * pxPerCm;
+            const by = item.b.y * pxPerCm;
+            const lengthPx = Math.hypot(bx - ax, by - ay);
+
+            if (lengthPx < 2) {
+              return null;
+            }
+
+            const nx = -(by - ay) / lengthPx;
+            const ny = (bx - ax) / lengthPx;
+            const tick = 5;
+            const stroke = '#2ba8c9';
+
+            return (
+              <Fragment key={`measure-${item.id}`}>
                 <Line
-                  key={`grid-overlay-y-${y}`}
-                  points={[0, y * pxPerCm, widthPx, y * pxPerCm]}
-                  stroke={getOverlayGridStroke(index % 5 === 0 ? '#cbd8c3' : '#e2e8dd', gridOpacity)}
-                  strokeWidth={1}
-                  opacity={gridOverlayOpacity}
+                  name="measurement-line"
+                  points={[ax, ay, bx, by]}
+                  stroke={stroke}
+                  strokeWidth={2}
+                  hitStrokeWidth={14}
+                  listening={tool === 'measure' || tool === 'select'}
+                  onClick={(event) => {
+                    if (event.evt.button !== 0) {
+                      return;
+                    }
+                    event.cancelBubble = true;
+                    setSelectedMeasurementId(item.id);
+                  }}
+                />
+                <Line
+                  points={[ax - nx * tick, ay - ny * tick, ax + nx * tick, ay + ny * tick]}
+                  stroke={stroke}
+                  strokeWidth={2}
                   listening={false}
                 />
-              ))
+                <Line
+                  points={[bx - nx * tick, by - ny * tick, bx + nx * tick, by + ny * tick]}
+                  stroke={stroke}
+                  strokeWidth={2}
+                  listening={false}
+                />
+              </Fragment>
+            );
+          })}
+
+          {(tool === 'measure' || tool === 'select')
+            ? measurementLines.map((item) =>
+                (['a', 'b'] as const).map((end) => {
+                  const point = item[end];
+
+                  return (
+                    <Circle
+                      key={`measure-handle-${item.id}-${end}`}
+                      name="measurement-handle"
+                      x={point.x * pxPerCm}
+                      y={point.y * pxPerCm}
+                      radius={5}
+                      fill="#b8ebf7"
+                      stroke="#0d7c9e"
+                      strokeWidth={2}
+                      draggable
+                      onClick={(event) => {
+                        event.cancelBubble = true;
+                        setSelectedMeasurementId(item.id);
+                      }}
+                      onDragStart={(event) => {
+                        event.cancelBubble = true;
+                        measurementHandleDragRef.current = {
+                          measurementId: item.id,
+                          end,
+                          node: event.target,
+                          original: { ...point },
+                        };
+                        setMeasurementEndpointDrag({
+                          measurementId: item.id,
+                          end,
+                          point: { ...point },
+                        });
+                      }}
+                      onDragMove={(event) => {
+                        event.cancelBubble = true;
+                        const next = snap(
+                          clampPoint({
+                            x: event.target.x() / pxPerCm,
+                            y: event.target.y() / pxPerCm,
+                          }),
+                        );
+                        event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
+                        setMeasurementEndpointDrag({
+                          measurementId: item.id,
+                          end,
+                          point: next,
+                        });
+                      }}
+                      onDragEnd={(event) => {
+                        event.cancelBubble = true;
+                        const drag = measurementHandleDragRef.current;
+                        const cancelled = cancelMeasurementHandleDragRef.current;
+                        cancelMeasurementHandleDragRef.current = false;
+                        measurementHandleDragRef.current = null;
+                        const next = snap(
+                          clampPoint({
+                            x: event.target.x() / pxPerCm,
+                            y: event.target.y() / pxPerCm,
+                          }),
+                        );
+                        setMeasurementEndpointDrag(null);
+
+                        if (cancelled) {
+                          const original = drag?.original ?? next;
+                          event.target.position({
+                            x: original.x * pxPerCm,
+                            y: original.y * pxPerCm,
+                          });
+                          return;
+                        }
+
+                        event.target.position({ x: next.x * pxPerCm, y: next.y * pxPerCm });
+                        updateMeasurement(item.id, { [end]: next });
+                      }}
+                    />
+                  );
+                })
+              )
+            : null}
+
+          {activeMeasurement
+            ? (
+                <Line
+                  points={toPixels([activeMeasurement.a, activeMeasurement.b])}
+                  stroke="#2ba8c9"
+                  strokeWidth={2}
+                  dash={[7, 4]}
+                  listening={false}
+                />
+              )
             : null}
 
           {tool === 'plant' && selectedSpecies && hoverPoint
@@ -1835,6 +2127,7 @@ export default function PlanCanvas({
 
           {overlayLabels.map((label) => {
             const estimatedWidth = label.text.length * 6.3 + 8;
+            const isBlue = label.tone === 'blue';
 
             return (
               <Label
@@ -1846,10 +2139,14 @@ export default function PlanCanvas({
                 listening={false}
               >
                 <Tag
-                  fill={label.active ? '#ffffff' : '#f4f8f2'}
+                  fill={isBlue
+                    ? (label.active ? '#e2f7fb' : '#f4fdff')
+                    : (label.active ? '#ffffff' : '#f4f8f2')}
                   opacity={label.active ? 0.96 : 0.86}
                   cornerRadius={4}
-                  stroke={label.active ? '#5f9270' : '#b7cbb8'}
+                  stroke={isBlue
+                    ? (label.active ? '#4cbcd6' : '#93d6e5')
+                    : (label.active ? '#5f9270' : '#b7cbb8')}
                   strokeWidth={1}
                 />
                 <Text
@@ -1857,7 +2154,9 @@ export default function PlanCanvas({
                   fontSize={11}
                   fontStyle={label.active ? 'bold' : 'normal'}
                   padding={4}
-                  fill={label.active ? '#1d4c2a' : '#3c5f44'}
+                  fill={isBlue
+                    ? '#000000'
+                    : (label.active ? '#1d4c2a' : '#3c5f44')}
                   fontFamily="Segoe UI, sans-serif"
                 />
               </Label>

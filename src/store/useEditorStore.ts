@@ -46,6 +46,7 @@ type EditorState = {
   selectedPlantIds: string[];
   selectedSpeciesId: string | null;
   draftPoints: Point[];
+  selectedMeasurementId: string | null;
   clipboard: EditorClipboard | null;
   pasteCount: number;
   actionMessage: string | null;
@@ -78,6 +79,7 @@ type EditorState = {
   addDraftPoint: (point: Point) => void;
   finishDraft: () => void;
   cancelDraft: () => void;
+  setSelectedMeasurementId: (id: string | null) => void;
   copySelection: () => void;
   pasteClipboard: () => void;
   duplicateSelection: () => void;
@@ -119,6 +121,7 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
   selectedPlantIds: [],
   selectedSpeciesId: null,
   draftPoints: [],
+  selectedMeasurementId: null,
   clipboard: null,
   pasteCount: 0,
   actionMessage: null,
@@ -261,6 +264,7 @@ const createEditorState: StateCreator<EditorState, [], []> = (set, get) => ({
     });
   },
   cancelDraft: () => set({ draftPoints: [] }),
+  setSelectedMeasurementId: (selectedMeasurementId) => set({ selectedMeasurementId }),
   copySelection: () => {
     const { selectedPlantIds, selectedZoneIds, zoneEditingEnabled } = get();
     const plan = useGardenStore.getState().plan;

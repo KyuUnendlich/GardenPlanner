@@ -1,0 +1,5 @@
+-dicke gridline sichtbarer (jede 5te is schon dicker, aber sollte noch dunkler werden)
+-ich würde gerne von einem plan Teile zum nächsten transferieren
+	-split screen in 2 using a button? is there a better idea?
+-save editing plants without needing to upload a picture
+-a way to create size-lines, temporary lines to get a sense of scale of your own garden

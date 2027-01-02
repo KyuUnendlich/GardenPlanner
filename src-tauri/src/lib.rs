@@ -297,6 +297,11 @@ pub fn run() {
         description: "add_plant_original_image_data",
         sql: "ALTER TABLE plants ADD COLUMN original_image_data TEXT NOT NULL DEFAULT '';",
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 6,
+        description: "add_plan_measurements",
+        sql: "ALTER TABLE garden_plans ADD COLUMN measurements_json TEXT NOT NULL DEFAULT '[]';",
+        kind: MigrationKind::Up,
     }];
 
     tauri::Builder::default()

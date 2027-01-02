@@ -1,0 +1,41 @@
+﻿# Feedback Plan 2
+
+Source: `Feedback.txt` (2026-12-31)
+
+## Feedback (normalized)
+1. Make every 5th gridline more visible (already thicker; make darker too).
+2. Transfer parts from one plan to another (split screen via button? better idea?).
+3. Save/edit plants without needing to upload a picture.
+4. Create size-lines / temporary lines for sense of scale.
+
+## Detailed plan
+
+### 1) Stronger 5th gridlines
+- **Where:** `src/components/PlanCanvas.tsx` grid draw loop (`gridSizeCm`, `gridOpacity`, `showGrid` already in `useEditorStore`).
+- **Plan:** Every 5th line is already a bit thicker, make it even thicker in comparison to the normal lines; scales with the grid-opacity; its just stronger than before
+
+### 2) Transfer parts between plans
+- **Current base:** In-plan clipboard already exists (`copySelection`/`pasteClipboard`/`duplicateSelection` in `src/store/useEditorStore.ts`; Ctrl/Cmd+C/V/D handled in `PlanCanvas.tsx`). Plans are separate SQLite/localStorage records (`planRepository`), only one loaded at a time.
+- **Plan (recommended, low-risk): "Import from plan..."**
+  - Add action in toolbar/menu: pick source plan -> open read-only mini picker (thumbnail/list + canvas preview) -> select zones/plants -> import into current plan as new IDs with offset.
+  - Reuse existing selection/clipboard data shape (`zones` + `plants`), but source comes from another loaded `Plan` instead of current selection.
+  - Files: `App.tsx` (modal state/entry), new `PlanImportModal.tsx` (or extend `SavedPlansModal`), `planRepository.ts` (`loadPlan`), `useGardenStore` add-items path.
+
+### 3) Save/edit plants without uploading a picture
+- **Current blocker:** `PlantEditorModal.tsx` `handleSave` rejects when `!draft.imageData` ("Choose an image for the plant").
+- **Plan:** Allow image-less species.
+  - Make image optional in validation/save; keep `imageData/originalImageData` as `''`.
+  - In 2D canvas/plant list (`PlanCanvas.tsx`, `PlantDatabase.tsx`) render fallback: colored circle with initials/name when no image (already have `color`).
+  - In 3D (`Plan3DView.tsx`) use colored billboard/sphere fallback for species without texture.
+  - Keep remove-background/manual-cutout disabled when no image.
+
+### 4) Temporary size/scale lines
+- **Where:** New overlay tool in `useEditorStore.ts` + `PlanCanvas.tsx` (and optionally `Plan3DView.tsx` later).
+- **Plan:** Add "Measure" tool.
+  - Click-drag or click-click to create a line; show live length (`cm/m`) label; allow multiple lines.
+  - Store as transient editor overlays (not in `Plan`), with delete/clear-all; Esc cancels active draw.
+  - Snap endpoints to grid/objects optionally; show perpendicular end ticks for readability.
+- **Alternatives:**
+  - (a) **Transient only** (matches "temporary lines", simplest).
+  - (b) **Persisted annotations** in plan schema (`measurements[]`) for reuse across sessions.
+- Lets do both a and b

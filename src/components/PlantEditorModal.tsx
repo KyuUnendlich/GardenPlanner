@@ -311,11 +311,6 @@ export default function PlantEditorModal({
       return;
     }
 
-    if (!draft.imageData) {
-      setStatus('Choose an image for the plant');
-      return;
-    }
-
     const diameterValue = Number(draft.diameterCm.trim());
     const heightValue = Number(draft.heightCm.trim());
 
@@ -476,7 +471,7 @@ export default function PlantEditorModal({
             <div className="plant-editor-col">
               <label className="field plant-image-field">
                 <span>
-                  Choose image{' '}
+                  Choose image (optional){' '}
                   <span className="hint-inline">(transparent PNGs work best in 3D)</span>
                 </span>
                 <input
@@ -494,7 +489,7 @@ export default function PlantEditorModal({
                     alt={draft.name ? `${draft.name} preview` : 'Plant preview'}
                   />
                 ) : (
-                  <span>No image selected</span>
+                  <span>No image (optional) - color/shape fallback will be used</span>
                 )}
               </div>
               <p className="hint image-source-hint">
@@ -560,6 +555,21 @@ export default function PlantEditorModal({
                     }}
                   >
                     Use original image
+                  </button>
+                ) : null}
+                {draft.imageData ? (
+                  <button
+                    type="button"
+                    className="remove-background-button secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setDraft((current) => ({ ...current, imageData: '', originalImageData: '' }));
+                      setAiCutouts({});
+                      setPreviewSource('No image');
+                      setStatus('Image cleared (plant will use color fallback)');
+                    }}
+                  >
+                    Clear image
                   </button>
                 ) : null}
               </div>

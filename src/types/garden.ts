@@ -5,7 +5,7 @@ export type Point = {
 
 export type ZoneKind = 'grass' | 'flowerbed' | 'path' | 'soil' | 'water' | 'paved' | 'inaccessible';
 
-export type DrawingTool = 'select' | 'plant' | 'rectangle' | 'polygon' | 'spline';
+export type DrawingTool = 'select' | 'plant' | 'rectangle' | 'polygon' | 'spline' | 'measure';
 
 export type ViewMode = '2d' | '3d';
 
@@ -38,6 +38,12 @@ export type PlantInstance = {
   heightCm: number;
 };
 
+export type Measurement = {
+  id: string;
+  a: Point;
+  b: Point;
+};
+
 export type GardenPlan = {
   id: string;
   name: string;
@@ -45,6 +51,7 @@ export type GardenPlan = {
   heightCm: number;
   zones: Zone[];
   plants: PlantInstance[];
+  measurements: Measurement[];
 };
 
 export type PlanTemplate = {
